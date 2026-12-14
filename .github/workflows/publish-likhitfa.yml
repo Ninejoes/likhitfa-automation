@@ -1,0 +1,111 @@
+name: Likhitfa Facebook Publisher
+
+on:
+  schedule:
+    - cron: '0 23 * * *'   # 06:00 TH (Reels 01: สีเสื้อมงคลประจำวัน)
+    - cron: '0 1 * * *'    # 08:00 TH (Photo 01: ดวงวันนี้ 12 ราศี)
+    - cron: '30 4 * * *'   # 11:30 TH (Reels 02: จัดอันดับราศีดวงเด่น ตามธีม 7 วัน)
+    - cron: '0 8 * * *'    # 15:00 TH (Reels 03: เลขนำโชค & ศาสตร์ความเชื่อ ตามธีม 7 วัน)
+    - cron: '30 11 * * *'  # 18:30 TH (Photo 02: กิจกรรมทำนายดวง ตามธีม 7 วัน)
+    - cron: '0 14 * * *'   # 21:00 TH (Reels 04: เปิดดวงก่อนนอน ตามธีม 7 วัน)
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'Slot mode (photo-post or reel)'
+        type: choice
+        options:
+          - photo-post
+          - reel
+        default: photo-post
+        required: true
+      slot_time:
+        description: 'Optional slot time (06:00, 08:00, 11:30, 15:00, 18:30, 21:00)'
+        required: false
+        default: ''
+      topic:
+        description: 'Optional custom Likhitfa topic'
+        required: false
+        default: ''
+      publish:
+        description: 'Publish to Likhitfa Facebook Page'
+        type: boolean
+        required: true
+        default: false
+
+permissions:
+  contents: write
+
+concurrency:
+  group: likhitfa-publish-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  render-and-publish-likhitfa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install ffmpeg if missing
+        run: |
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo timeout 420 apt-get update
+            sudo timeout 420 apt-get install -y --no-install-recommends ffmpeg
+          fi
+
+      - name: Install Python dependencies
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install --upgrade pip
+          .venv/bin/pip install -r requirements.txt
+
+      - name: Run Likhitfa Publisher
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          FB_PAGE_ID: ${{ secrets.FB_PAGE_ID }}
+          FB_PAGE_TOKEN: ${{ secrets.FB_PAGE_TOKEN }}
+          YT_CLIENT_ID: ${{ secrets.YT_CLIENT_ID }}
+          YT_CLIENT_SECRET: ${{ secrets.YT_CLIENT_SECRET }}
+          YT_REFRESH_TOKEN: ${{ secrets.YT_REFRESH_TOKEN }}
+          YT_PRIVACY_STATUS: public
+        run: |
+          EFF_MODE="${{ inputs.mode }}"
+          SLOT_TIME="${{ inputs.slot_time }}"
+          SHOULD_PUBLISH="${{ inputs.publish }}"
+          if [ "${{ github.event_name }}" = "schedule" ]; then
+            SHOULD_PUBLISH="true"
+            case "${{ github.event.schedule }}" in
+              "0 23 * * *") EFF_MODE="reel"; SLOT_TIME="06:00" ;;
+              "0 1 * * *") EFF_MODE="photo-post"; SLOT_TIME="08:00" ;;
+              "30 4 * * *") EFF_MODE="reel"; SLOT_TIME="11:30" ;;
+              "0 8 * * *") EFF_MODE="reel"; SLOT_TIME="15:00" ;;
+              "30 11 * * *") EFF_MODE="photo-post"; SLOT_TIME="18:30" ;;
+              *) EFF_MODE="reel"; SLOT_TIME="21:00" ;;
+            esac
+          fi
+          export LIKHITFA_SLOT_TIME="$SLOT_TIME"
+          TOPIC_ARG=()
+          if [ -n "${{ inputs.topic }}" ]; then
+            TOPIC_ARG=(--topic "${{ inputs.topic }}")
+          fi
+          PUB_ARG=()
+          if [ "$SHOULD_PUBLISH" = "true" ]; then
+            PUB_ARG=(--publish)
+          fi
+          .venv/bin/python main.py --mode "$EFF_MODE" "${TOPIC_ARG[@]}" "${PUB_ARG[@]}"
+
+      - name: Record published topic
+        if: github.event_name == 'schedule' || inputs.publish == true
+        run: |
+          if [ -n "$(git status --porcelain history/posted_items.json)" ]; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add history/posted_items.json
+            git commit -m "chore: record Likhitfa post [skip ci]"
+            git pull --rebase origin main || true
+            git push origin HEAD:main
+          fi
