@@ -4,6 +4,7 @@ from __future__ import annotations
 import json
 import logging
 import os
+import random
 import re
 from dataclasses import dataclass, field
 from datetime import datetime
@@ -199,7 +200,70 @@ LIKHITFA_EPISODES: list[dict[str, Any]] = [
 ]
 
 
-def _resolve_slot_topic(slot_time: str | None) -> tuple[str, str]:
+DEITY_PROFILES: list[tuple[str, str, str, list[str]]] = [
+    (
+        "พระพิฆเนศ",
+        "โอม ศรี คเณศายะ นะมะฮา",
+        "ขจัดอุปสรรค เปิดทางสติปัญญา งานราบรื่นและสำเร็จ",
+        ["#ลิขิตฟ้า", "#พระพิฆเนศ", "#บทสวดมนต์", "#สายมู", "#ขอพร"],
+    ),
+    (
+        "พระแม่ลักษมี",
+        "โอม ชยะ ศรี ลักษมี มาตา",
+        "ประทานโชคลาภ เสน่ห์เมตตา และการเงินคล่องตัว",
+        ["#ลิขิตฟ้า", "#พระแม่ลักษมี", "#บทสวดมนต์", "#เสริมดวงการเงิน", "#สายมู"],
+    ),
+    (
+        "ท้าวเวสสุวรรณ",
+        "เวสสะ พุสะ นะโม พุทธายะ",
+        "คุ้มครองแคล้วคลาดปลอดภัย เปิดคลังทรัพย์รับโชค",
+        ["#ลิขิตฟ้า", "#ท้าวเวสสุวรรณ", "#บทสวดมนต์", "#เสริมดวง", "#สายมู"],
+    ),
+    (
+        "พญานาคราช",
+        "นะโม ตัสสะ... กายะ วาจา จิตตัง อะหัง วันทา นาคาธิบดี",
+        "เมตตามหานิยม ดึงดูดโชคลาภและความร่มเย็นเป็นสุข",
+        ["#ลิขิตฟ้า", "#พญานาคราช", "#บทสวดมนต์", "#เลขมงคล", "#สายมู"],
+    ),
+]
+BLESSING_ANGLES = ("ความสำเร็จการงาน", "การเงินโชคลาภ", "เมตตามหานิยม", "แคล้วคลาดปลอดภัย", "พลังใจเริ่มต้นใหม่")
+
+
+def _pick_random_deity(posted_titles: list[str] | set[str] | None = None) -> tuple[str, str, str, list[str]]:
+    recent = " ".join(list(posted_titles or [])[-4:])
+    fresh = [d for d in DEITY_PROFILES if d[0] not in recent]
+    return random.choice(fresh or DEITY_PROFILES)
+
+
+def _build_dynamic_deity_post(posted_titles: list[str] | set[str] | None = None) -> LikhitfaPost:
+    deity, mantra, blessing, tags = _pick_random_deity(posted_titles)
+    angle = random.choice(BLESSING_ANGLES)
+    today_str = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
+    d1, d2, d3 = random.sample(range(1, 10), 3)
+    pair1, pair2, triple = f"{d1}{d2}", f"{d2}{d3}", f"{d1}{d2}{d3}"
+    title = f"สวดบูชา{deity} ประจำวันที่ {today_str} • เสริม{angle}และรับคำอวยพรมงคล"
+    summary = f"ตั้งนะโม 3 จบ สวดบูชา{deity}: '{mantra}' เพื่อเปิดทาง{angle} พร้อมคำอวยพรและเลขมงคล {pair1}, {pair2}"
+    bullets = [
+        f"บทสวดบูชา{deity}: {mantra} (สวด 3 หรือ 9 จบด้วยจิตสงบ)",
+        f"คำอวยพรรอบนี้: ขอให้{blessing} สมปรารถนาใน{angle}",
+        f"เลขมงคลเสริมบารมี: {pair1} – {pair2} – {triple} (พิมพ์ 'สาธุ' ใต้โพสต์นะคะ)",
+    ]
+    caption = (
+        f"✨【{title}】\n\n{summary}\n\n"
+        f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
+        "💬 พิมพ์ 'สาธุ' หรือคำอธิษฐานดีๆ ไว้ใต้โพสต์เพื่อรับพลังงานบวกไปด้วยกันนะคะ ✨\n\n"
+        + " ".join(tags)
+    )
+    beats = [
+        LikhitfaBeat("hook", f"บูชา{deity}", f"ตั้งจิตสวดบูชา{deity} รับพร{angle}", f"ประจำวันที่ {today_str} • สวดตามพร้อมกันนะคะ", f"สวัสดีค่ะ ลิขิตฟ้าชวนตั้งจิตสวดบูชา{deity} เสริมพลัง{angle}ประจำวันที่ {today_str} นะคะ"),
+        LikhitfaBeat("focus", "บทสวดมงคล", mantra, "ตั้งนะโม 3 จบ แล้วภาวนาด้วยใจตั้งมั่นสงบนิ่ง", f"ตั้งนะโม 3 จบ แล้วภาวนาพระคาถา {mantra} ด้วยใจอันบริสุทธิ์ค่ะ"),
+        LikhitfaBeat("boost", "คำอวยพรลิขิตฟ้า", f"ขอให้{blessing}", f"หนุนดวงด้าน{angle}ให้ราบรื่นตลอดวัน", f"ขอบารมี{deity}ประทานพรให้{blessing} และสมหวังใน{angle}นะคะ"),
+        LikhitfaBeat("cta", "สาธุรับพร", "พิมพ์ 'สาธุ' ใต้โพสต์นี้เพื่อรับพลังดีๆ", f"เลขมงคลประจำองค์เทพวันนี้: {pair1}, {pair2}, {triple}", f"พิมพ์คำว่า สาธุ ไว้ใต้โพสต์นี้ เลขมงคลวันนี้คือ {pair1} และ {pair2} นะคะ"),
+    ]
+    return LikhitfaPost(title=title, category=f"บทสวด & อวยพร ({deity})", summary=summary, bullets=bullets, caption=caption, hashtags=tags, beats=beats)
+
+
+def _resolve_slot_topic(slot_time: str | None, posted_titles: list[str] | set[str] | None = None) -> tuple[str, str]:
     now = datetime.now(ZoneInfo("Asia/Bangkok"))
     row = WEEKLY_THEMES.get(now.weekday(), WEEKLY_THEMES[0])
     st = (slot_time or "").strip()
@@ -207,7 +271,14 @@ def _resolve_slot_topic(slot_time: str | None) -> tuple[str, str]:
         return "สีเสื้อมงคลประจำวัน", f"สีเสื้อมงคลประจำ{row['day']} (สร้างพฤติกรรมให้คนดูก่อนออกจากบ้าน) พร้อมสีกาลกิณีและเลขนำโชควันนี้"
     if st == "08:00":
         return "ดวงวันนี้ 12 ราศี", f"ดวงวันนี้ 12 ราศี ประจำ{row['day']} ธีม{row['theme']} เน้นอ่านง่าย แชร์เก็บไว้เช็กทั้ง 12 ราศี พร้อมเลขเด่นประจำวัน"
-    if st in ("11:30", "15:00", "18:30", "21:00"):
+    if st == "21:00":
+        deity, mantra, blessing, _ = _pick_random_deity(posted_titles)
+        angle = random.choice(BLESSING_ANGLES)
+        return f"บทสวด & อวยพร ({deity})", (
+            f"สุ่มองค์เทพ: {deity} (บทสวดอ้างอิง: {mantra}) หัวข้ออวยพร '{angle}' ประจำ{row['day']} "
+            f"ต้องแต่งหัวข้อและบทพูดใหม่ทั้งหมดไม่ซ้ำเดิม พร้อมคำอวยพรให้{blessing}และเลขมงคล 2-3 ตัว"
+        )
+    if st in ("11:30", "15:00", "18:30"):
         sub = row[st]
         return f"{row['theme']} • {sub}", f"คอนเทนต์ประจำ{row['day']} รอบ {st} น. ธีมหลัก '{row['theme']}' หัวข้อย่อย '{sub}' พร้อมคำอวยพรและเลขมงคล"
     return f"ดวงประจำ{row['day']}", f"คอนเทนต์ดูดวงประจำ{row['day']} ธีม{row['theme']} พร้อมสีมงคลและเลขเด็ด/เลขมงคล"
@@ -273,7 +344,7 @@ def select_next_likhitfa_post(
     key = api_key or os.environ.get("GEMINI_API_KEY", "").strip()
     posted = {re.sub(r"\s+", "", t.lower())[:28] for t in (posted_titles or []) if t}
     today_th = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y (%A)")
-    slot_cat, slot_desc = _resolve_slot_topic(slot_time)
+    slot_cat, slot_desc = _resolve_slot_topic(slot_time, posted_titles)
 
     if key:
         sys_p = (
@@ -326,14 +397,10 @@ def select_next_likhitfa_post(
                     )
 
     if (slot_time or "").strip() == "21:00":
-        for ep in LIKHITFA_EPISODES[:2]:
-            norm = re.sub(r"\s+", "", ep["title"].lower())[:28]
-            if norm not in posted:
-                return _episode_to_post(ep)
+        return _build_dynamic_deity_post(posted_titles)
 
-    for ep in LIKHITFA_EPISODES:
-        norm = re.sub(r"\s+", "", ep["title"].lower())[:28]
-        if norm not in posted:
-            return _episode_to_post(ep)
+    fresh_eps = [ep for ep in LIKHITFA_EPISODES if re.sub(r"\s+", "", ep["title"].lower())[:28] not in posted]
+    if fresh_eps:
+        return _episode_to_post(random.choice(fresh_eps))
 
-    return _episode_to_post(LIKHITFA_EPISODES[0])
+    return _build_dynamic_deity_post(posted_titles)

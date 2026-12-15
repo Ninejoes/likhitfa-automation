@@ -18,6 +18,14 @@ class LikhitfaTests(unittest.TestCase):
         self.assertNotEqual(p.title, LIKHITFA_EPISODES[0]["title"])
         self.assertEqual(len(p.beats), 4)
 
+    def test_deity_randomization_avoids_recent(self) -> None:
+        p = select_next_likhitfa_post(
+            slot_time="21:00",
+            posted_titles=["บูชาพระพิฆเนศ", "บูชาพระแม่ลักษมี", "บูชาท้าวเวสสุวรรณ"],
+        )
+        self.assertIn("พญานาคราช", p.title)
+        self.assertEqual(len(p.hashtags), 5)
+
     def test_dry_run_photo_card_pipeline(self) -> None:
         with tempfile.TemporaryDirectory() as td:
             res = run_publish_pipeline(
