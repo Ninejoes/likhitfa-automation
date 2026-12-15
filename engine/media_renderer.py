@@ -24,8 +24,10 @@ def _png_dir() -> Path:
 
 
 def _load_png(name: str) -> Image.Image | None:
-    p = _png_dir() / name
-    return Image.open(p).convert("RGBA") if p.exists() else None
+    for p in (_png_dir() / name, Path(__file__).resolve().parent.parent / "assets" / "brand" / "deities" / name):
+        if p.exists():
+            return Image.open(p).convert("RGBA")
+    return None
 
 
 def _paste_contain(canvas: Image.Image, img: Image.Image, box: tuple[int, int, int, int]) -> None:
@@ -38,7 +40,18 @@ def _paste_contain(canvas: Image.Image, img: Image.Image, box: tuple[int, int, i
 
 def _pick_hero_for_text(text: str, idx: int) -> str:
     t = text or ""
-    if any(k in t for k in ("ฝัน", "งู", "พญานาค")):
+    if any(k in t for k in ("พิฆเนศ", "คเณศ")):
+        return "ganesha.png"
+    if any(k in t for k in ("ลักษมี", "ความรัก", "เมตตา")):
+        return "lakshmi.png"
+    if any(k in t for k in ("เวสสุวรรณ", "คุ้มครอง", "ปู่เวส")):
+        return "wessuwan.png"
+    if any(k in t for k in ("พญานาค", "นาคราช")):
+        return "dream-snake.png"
+    if any(k in t for k in ("บทสวด", "อวยพร", "ขอพร", "สาธุ")):
+        deities = ("ganesha.png", "lakshmi.png", "wessuwan.png")
+        return deities[idx % len(deities)]
+    if any(k in t for k in ("ฝัน", "งู")):
         return "dream-snake.png"
     if any(k in t for k in ("ไพ่", "ทาโรต์", "ยิปซี", "เลือกไพ่")):
         return "tarot-sun.png"
