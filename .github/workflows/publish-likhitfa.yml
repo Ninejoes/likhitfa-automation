@@ -2,12 +2,12 @@ name: Likhitfa Facebook Publisher
 
 on:
   schedule:
-    - cron: '0 23 * * *'   # 06:00 TH (Reels 01: สีเสื้อมงคลประจำวัน)
-    - cron: '0 1 * * *'    # 08:00 TH (Photo 01: ดวงวันนี้ 12 ราศี)
-    - cron: '30 4 * * *'   # 11:30 TH (Reels 02: จัดอันดับราศีดวงเด่น ตามธีม 7 วัน)
-    - cron: '0 8 * * *'    # 15:00 TH (Reels 03: เลขนำโชค & ศาสตร์ความเชื่อ ตามธีม 7 วัน)
-    - cron: '30 11 * * *'  # 18:30 TH (Photo 02: กิจกรรมทำนายดวง ตามธีม 7 วัน)
-    - cron: '0 14 * * *'   # 21:00 TH (Reels 04: เปิดดวงก่อนนอน ตามธีม 7 วัน)
+    - cron: '55 22 * * *'  # ~06:00 TH (Reels 01: สีเสื้อมงคลประจำวัน)
+    - cron: '55 0 * * *'   # ~08:00 TH (Photo 01: ดวงวันนี้ 12 ราศี)
+    - cron: '25 4 * * *'   # ~11:30 TH (Reels 02: จัดอันดับราศีดวงเด่น ตามธีม 7 วัน)
+    - cron: '55 7 * * *'   # ~15:00 TH (Reels 03: เลขนำโชค & ศาสตร์ความเชื่อ ตามธีม 7 วัน)
+    - cron: '25 11 * * *'  # ~18:30 TH (Photo 02: กิจกรรมทำนายดวง ตามธีม 7 วัน)
+    - cron: '55 13 * * *'  # ~21:00 TH (Reels 04: เปิดดวงก่อนนอน ตามธีม 7 วัน)
   workflow_dispatch:
     inputs:
       mode:
@@ -79,11 +79,11 @@ jobs:
           if [ "${{ github.event_name }}" = "schedule" ]; then
             SHOULD_PUBLISH="true"
             case "${{ github.event.schedule }}" in
-              "0 23 * * *") EFF_MODE="reel"; SLOT_TIME="06:00" ;;
-              "0 1 * * *") EFF_MODE="photo-post"; SLOT_TIME="08:00" ;;
-              "30 4 * * *") EFF_MODE="reel"; SLOT_TIME="11:30" ;;
-              "0 8 * * *") EFF_MODE="reel"; SLOT_TIME="15:00" ;;
-              "30 11 * * *") EFF_MODE="photo-post"; SLOT_TIME="18:30" ;;
+              "55 22 * * *") EFF_MODE="reel"; SLOT_TIME="06:00" ;;
+              "55 0 * * *") EFF_MODE="photo-post"; SLOT_TIME="08:00" ;;
+              "25 4 * * *") EFF_MODE="reel"; SLOT_TIME="11:30" ;;
+              "55 7 * * *") EFF_MODE="reel"; SLOT_TIME="15:00" ;;
+              "25 11 * * *") EFF_MODE="photo-post"; SLOT_TIME="18:30" ;;
               *) EFF_MODE="reel"; SLOT_TIME="21:00" ;;
             esac
           fi
