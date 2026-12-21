@@ -22,9 +22,10 @@ def run_publish_pipeline(*, mode: str = "photo-post", topic_prompt: str | None =
     repo_root = Path(__file__).resolve().parent.parent
     fonts_dir = repo_root / "assets" / "fonts"
     posted_titles = load_posted_titles(history_path)
+    slot_time = os.environ.get("LIKHITFA_SLOT_TIME", "").strip() or None
     post = select_next_likhitfa_post(
         topic_prompt=topic_prompt,
-        slot_time=os.environ.get("LIKHITFA_SLOT_TIME", "").strip() or None,
+        slot_time=slot_time,
         posted_titles=posted_titles,
         api_key=os.environ.get("GEMINI_API_KEY", "").strip(),
     )
@@ -35,7 +36,7 @@ def run_publish_pipeline(*, mode: str = "photo-post", topic_prompt: str | None =
         if mode == "reel":
             out = output_path or (repo_root / "outputs" / "likhitfa-reel.mp4")
             tmp_mp4 = work_dir / "reel.mp4"
-            _, dur = _renderers()[1](post=post, fonts_dir=fonts_dir, work_dir=work_dir, output_path=tmp_mp4)
+            _, dur = _renderers()[1](post=post, fonts_dir=fonts_dir, work_dir=work_dir, output_path=tmp_mp4, slot_time=slot_time)
             out.parent.mkdir(parents=True, exist_ok=True)
             shutil.copy2(tmp_mp4, out)
             duration = f"{dur:.1f}s"
@@ -43,7 +44,7 @@ def run_publish_pipeline(*, mode: str = "photo-post", topic_prompt: str | None =
             fb = publish_fb_reel(out, post) if publish else "render_only"
         else:
             out = output_path or (repo_root / "outputs" / "likhitfa-photo.png")
-            _renderers()[0](post=post, fonts_dir=fonts_dir, output_path=out)
+            _renderers()[0](post=post, fonts_dir=fonts_dir, output_path=out, slot_time=slot_time)
             fb = publish_fb_photo_post(out, post) if publish else "render_only"
             yt = "skip_photo_post"
 

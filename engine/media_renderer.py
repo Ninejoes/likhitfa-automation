@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import math
+import os
 import re
 import subprocess
 import time
@@ -45,9 +46,101 @@ def _load_png(name: str) -> Image.Image | None:
     return None
 
 
-def _load_celestial_bg(idx: int, w: int, h: int) -> Image.Image:
+LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
+    "06:00": {  # สีเสื้อมงคลประจำวัน — Dawn Indigo & Champagne Gold
+        "bg_file": "bg_04_golden_horizon.jpg",
+        "pill_top": (29, 111, 232),
+        "pill_bot": (11, 71, 161),
+        "pill_glow": (56, 152, 255, 115),
+        "tone": "gold",
+        "head_fill": (253, 224, 71, 255),
+        "glass_bg": (12, 20, 48, 175),
+        "glass_border": (253, 224, 71, 150),
+        "label": "สีเสื้อมงคลเช้า",
+    },
+    "08:00": {  # ดวงวันนี้ 12 ราศี — Milky Way Royal Blue & Starlight Silver
+        "bg_file": "bg_01_milkyway.jpg",
+        "pill_top": (37, 99, 235),
+        "pill_bot": (30, 58, 138),
+        "pill_glow": (96, 165, 250, 115),
+        "tone": "blue",
+        "head_fill": (254, 240, 138, 255),
+        "glass_bg": (8, 20, 51, 178),
+        "glass_border": (147, 197, 253, 170),
+        "label": "ดวงวันนี้ 12 ราศี",
+    },
+    "11:30": {  # จัดอันดับราศีดวงเด่น — Aurora Emerald & Bright Gold
+        "bg_file": "bg_03_aurora_sky.jpg",
+        "pill_top": (13, 148, 136),
+        "pill_bot": (15, 118, 110),
+        "pill_glow": (45, 212, 191, 120),
+        "tone": "emerald",
+        "head_fill": (110, 231, 183, 255),
+        "glass_bg": (6, 36, 36, 176),
+        "glass_border": (94, 234, 212, 165),
+        "label": "จัดอันดับดวงเด่น",
+    },
+    "15:00": {  # เลขนำโชค & ศาสตร์ความเชื่อ — Starry Ruby & Rose Gold
+        "bg_file": "bg_02_lake_stars.jpg",
+        "pill_top": (225, 29, 72),
+        "pill_bot": (159, 18, 57),
+        "pill_glow": (251, 113, 133, 120),
+        "tone": "coral",
+        "head_fill": (253, 230, 138, 255),
+        "glass_bg": (45, 10, 24, 176),
+        "glass_border": (253, 164, 175, 165),
+        "label": "เลขนำโชคบ่าย",
+    },
+    "18:30": {  # กิจกรรมทำนายดวง / เลือกไพ่ — Twilight Amethyst & Orchid
+        "bg_file": "bg_01_milkyway.jpg",
+        "pill_top": (124, 58, 237),
+        "pill_bot": (76, 29, 149),
+        "pill_glow": (167, 139, 250, 125),
+        "tone": "amethyst",
+        "head_fill": (233, 213, 255, 255),
+        "glass_bg": (27, 16, 53, 180),
+        "glass_border": (196, 181, 253, 170),
+        "label": "เลือกไพ่ค่ำนี้",
+    },
+    "21:00": {  # บทสวด & อวยพรก่อนนอน — Sacred Gold & Midnight Lotus
+        "bg_file": "bg_04_golden_horizon.jpg",
+        "pill_top": (217, 119, 6),
+        "pill_bot": (146, 64, 14),
+        "pill_glow": (251, 191, 36, 125),
+        "tone": "gold",
+        "head_fill": (254, 243, 199, 255),
+        "glass_bg": (34, 20, 8, 176),
+        "glass_border": (252, 211, 77, 170),
+        "label": "บทสวดอวยพร",
+    },
+}
+
+
+def resolve_likhitfa_palette(slot_time: str | None = None, now_bkk: datetime | None = None) -> dict[str, object]:
+    st = (slot_time or os.environ.get("LIKHITFA_SLOT_TIME", "")).strip()
+    if st in LIKHITFA_SLOT_PALETTES:
+        return LIKHITFA_SLOT_PALETTES[st]
+    now = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
+    mins = now.hour * 60 + now.minute
+    if mins < 7 * 60:
+        return LIKHITFA_SLOT_PALETTES["06:00"]
+    if mins < 10 * 60:
+        return LIKHITFA_SLOT_PALETTES["08:00"]
+    if mins < 13 * 60 + 30:
+        return LIKHITFA_SLOT_PALETTES["11:30"]
+    if mins < 17 * 60:
+        return LIKHITFA_SLOT_PALETTES["15:00"]
+    if mins < 20 * 60:
+        return LIKHITFA_SLOT_PALETTES["18:30"]
+    return LIKHITFA_SLOT_PALETTES["21:00"]
+
+
+def _load_celestial_bg(idx: int, w: int, h: int, preferred_bg: str | None = None) -> Image.Image:
     bg_dir = _assets_dir() / "backgrounds"
-    chosen = bg_dir / BG_FILES[idx % len(BG_FILES)]
+    if preferred_bg and (bg_dir / preferred_bg).exists() and idx == 0:
+        chosen = bg_dir / preferred_bg
+    else:
+        chosen = bg_dir / BG_FILES[idx % len(BG_FILES)]
     if chosen.exists():
         im = ImageOps.fit(Image.open(chosen).convert("RGB"), (w, h), Image.Resampling.LANCZOS).convert("RGBA")
     else:
@@ -162,8 +255,11 @@ def _draw_blue_pill(
     pad_x: int = 44,
     pad_y: int = 16,
     border_w: int = 3,
+    pill_top: tuple[int, int, int] = (34, 122, 238),
+    pill_bot: tuple[int, int, int] = (12, 58, 162),
+    glow_color: tuple[int, int, int, int] = (56, 152, 255, 115),
 ) -> tuple[int, int, int, int]:
-    """Draw the signature royal-blue white-bordered rounded pill centered at (cx, cy)."""
+    """Draw the signature glowing white-bordered rounded pill centered at (cx, cy)."""
     clean = _clean_text(text)
     if not clean:
         return (cx, cy, cx, cy)
@@ -184,16 +280,16 @@ def _draw_blue_pill(
     pad = 18
     glow = Image.new("RGBA", (pw + pad * 2, ph + pad * 2), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    gd.rounded_rectangle([pad, pad, pad + pw, pad + ph], radius=radius, fill=(56, 152, 255, 115))
+    gd.rounded_rectangle([pad, pad, pad + pw, pad + ph], radius=radius, fill=glow_color)
     glow = glow.filter(ImageFilter.GaussianBlur(radius=10))
 
     # Gradient pill body
     pill = Image.new("RGBA", (pw, ph), (0, 0, 0, 0))
     arr = np.zeros((ph, pw, 4), dtype=np.uint8)
     t_vals = np.linspace(0.0, 1.0, ph)[:, None]
-    arr[:, :, 0] = (34 - 22 * t_vals).astype(np.uint8)
-    arr[:, :, 1] = (122 - 64 * t_vals).astype(np.uint8)
-    arr[:, :, 2] = (238 - 76 * t_vals).astype(np.uint8)
+    arr[:, :, 0] = (pill_top[0] + (pill_bot[0] - pill_top[0]) * t_vals).astype(np.uint8)
+    arr[:, :, 1] = (pill_top[1] + (pill_bot[1] - pill_top[1]) * t_vals).astype(np.uint8)
+    arr[:, :, 2] = (pill_top[2] + (pill_bot[2] - pill_top[2]) * t_vals).astype(np.uint8)
     arr[:, :, 3] = 248
     mask = Image.new("L", (pw, ph), 0)
     ImageDraw.Draw(mask).rounded_rectangle([0, 0, pw - 1, ph - 1], radius=radius, fill=255)
@@ -226,6 +322,8 @@ def _draw_medallion(
         "gold": ((255, 240, 150), (229, 175, 58), (154, 102, 20), (253, 224, 71, 95)),
         "blue": ((186, 230, 253), (59, 130, 246), (29, 78, 216), (96, 165, 250, 95)),
         "coral": ((254, 205, 211), (244, 63, 94), (159, 18, 57), (251, 113, 133, 100)),
+        "emerald": ((167, 243, 208), (16, 185, 129), (4, 120, 87), (52, 211, 153, 100)),
+        "amethyst": ((233, 213, 255), (139, 92, 246), (91, 33, 182), (167, 139, 250, 105)),
     }
     c_top, c_mid, c_bot, aura_col = palettes.get(tone, palettes["gold"])
 
@@ -320,34 +418,38 @@ def _medallion_sub_label(headline: str, tag: str, category: str) -> str:
     return _clean_text(tag) or "คำทำนายลิขิตฟ้า"
 
 
-def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_path: Path) -> Path:
+def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_path: Path, slot_time: str | None = None) -> Path:
     w, h = 1080, 1350
-    canvas = _load_celestial_bg(0, w, h)
+    pal = resolve_likhitfa_palette(slot_time)
+    p_top = pal["pill_top"]  # type: ignore[assignment]
+    p_bot = pal["pill_bot"]  # type: ignore[assignment]
+    p_glow = pal["pill_glow"]  # type: ignore[assignment]
+    canvas = _load_celestial_bg(0, w, h, preferred_bg=str(pal["bg_file"]))
     font_bold = fonts_dir / "Kanit-Bold.ttf"
     f_bold = ImageFont.truetype(str(font_bold.resolve()), 44)
     f_bul = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 27)
     f_meta = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 24)
 
-    # Top Royal-Blue Category Pill & Date Stamp
-    _draw_blue_pill(canvas, w // 2, 86, post.category, font_bold, font_size=34, max_width=880, pad_x=42, pad_y=14)
+    # Top Slot-Themed Category Pill & Date Stamp
+    _draw_blue_pill(canvas, w // 2, 86, post.category, font_bold, font_size=34, max_width=880, pad_x=42, pad_y=14, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
     today = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
     d = ImageDraw.Draw(canvas)
-    top_date = f"ลิขิตฟ้า • ประจำวันที่ {today}"
-    _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 136), top_date, f_meta, fill=(253, 224, 71, 255), stroke_width=5)
+    top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
+    _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 136), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
 
-    # Center Metallic Medallion + Blue Sub-pill
+    # Center Metallic Medallion + Sub-pill
     hero = _load_png(_pick_hero_for_text(post.title + post.category, 0))
-    tone = _medallion_tone(post.title + post.summary, 0)
+    tone = "coral" if any(k in (post.title + post.summary) for k in _CAUTION_WORDS) else str(pal["tone"])
     _draw_medallion(canvas, w // 2, 365, 148, hero, tone=tone)
     sub_lbl = _medallion_sub_label(post.title, post.category, post.summary)
-    _draw_blue_pill(canvas, w // 2, 515, sub_lbl, font_bold, font_size=28, max_width=520, pad_x=34, pad_y=10, border_w=2)
+    _draw_blue_pill(canvas, w // 2, 515, sub_lbl, font_bold, font_size=28, max_width=520, pad_x=34, pad_y=10, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
 
-    # Bold Gold/Coral Outlined Headline over starry sky
+    # Bold Slot-Themed Outlined Headline over starry sky
     d = ImageDraw.Draw(canvas)
     y = 575
-    head_col = (251, 113, 133, 255) if tone == "coral" else (253, 224, 71, 255)
+    head_col = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
     for line in _wrap_text(post.title, f_bold, w - 120, max_lines=2):
-        _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)
+        _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
         y += 58
 
     # Translucent Starlight Details Card over misty mountain base
@@ -355,7 +457,7 @@ def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_pa
     cbot = 1235
     glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glass)
-    gd.rounded_rectangle([56, ctop, w - 56, cbot], radius=30, fill=(8, 16, 40, 175), outline=(147, 197, 253, 160), width=2)
+    gd.rounded_rectangle([56, ctop, w - 56, cbot], radius=30, fill=pal["glass_bg"], outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
     canvas = Image.alpha_composite(canvas, glass)
     d = ImageDraw.Draw(canvas)
     by = ctop + 32
@@ -503,8 +605,12 @@ def _blend_band(dst: np.ndarray, layer_rgb: np.ndarray, layer_a: np.ndarray, y0:
     dst[dst_y0:dst_y1] = ((d_slice * inv + l_slice * a) >> 8).astype(np.uint8)
 
 
-def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path, output_path: Path) -> tuple[Path, float]:
+def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path, output_path: Path, slot_time: str | None = None) -> tuple[Path, float]:
     w, h, fps, fade_frames = 1080, 1920, 30, 9
+    pal = resolve_likhitfa_palette(slot_time)
+    p_top = pal["pill_top"]  # type: ignore[assignment]
+    p_bot = pal["pill_bot"]  # type: ignore[assignment]
+    p_glow = pal["pill_glow"]  # type: ignore[assignment]
     font_bold = fonts_dir / "Kanit-Bold.ttf"
     f_head = ImageFont.truetype(str(font_bold.resolve()), 60)
     f_sub = ImageFont.truetype(str(font_bold.resolve()), 44)
@@ -522,38 +628,38 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav), "-af", f"apad=whole_dur={n_f / fps:.4f}", "-ar", "44100", "-ac", "2", str(pad_wav)], check=True)
         aligned_wavs.append(pad_wav)
 
-        # Oversized celestial background for gentle Ken Burns drift
-        bg_oversized = _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06)).convert("RGB")
+        # Oversized celestial background themed per slot
+        bg_oversized = _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"])).convert("RGB")
 
-        # Build crisp transparent infographic overlay for this beat (no boxy rectangle!)
+        # Build crisp transparent infographic overlay for this beat
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         top_title = _clean_text(beat.tag) or _clean_text(post.category)
-        _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3)
+        _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
 
         d = ImageDraw.Draw(overlay)
-        date_lbl = f"ลิขิตฟ้า • {today_str} • ช่วงที่ {idx + 1}/{len(post.beats)}"
+        date_lbl = f"ลิขิตฟ้า • {pal['label']} • {today_str} ({idx + 1}/{len(post.beats)})"
         _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 186), date_lbl, f_date, fill=(226, 232, 240, 235), stroke_width=5)
 
         hero_query = f"{beat.tag or ''} {beat.headline or ''} {beat.bullet or ''}"
         if idx == 0:
             hero_query = f"{hero_query} {post.title or ''}"
         hero = _load_png(_pick_hero_for_text(hero_query, idx))
-        tone = _medallion_tone(f"{beat.headline} {beat.bullet} {beat.tag}", idx)
+        tone = "coral" if any(k in f"{beat.headline} {beat.bullet} {beat.tag}" for k in _CAUTION_WORDS) else str(pal["tone"])
         _draw_medallion(overlay, w // 2, 515, 190, hero, tone=tone)
         sub_lbl = _medallion_sub_label(beat.headline, beat.tag, post.category)
-        _draw_blue_pill(overlay, w // 2, 705, sub_lbl, font_bold, font_size=32, max_width=540, pad_x=38, pad_y=11, border_w=3)
+        _draw_blue_pill(overlay, w // 2, 705, sub_lbl, font_bold, font_size=32, max_width=540, pad_x=38, pad_y=11, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
 
-        # Focal Gold / Coral Headline directly under medallion
+        # Focal Slot-Themed Headline directly under medallion
         d = ImageDraw.Draw(overlay)
         hy = 785
-        head_fill = (251, 113, 133, 255) if tone == "coral" else (253, 224, 71, 255)
+        head_fill = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
         for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
-            _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)
+            _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
             hy += 78
 
-        # Actionable supporting pill beneath headline (reference video signature!)
+        # Actionable supporting pill beneath headline
         if beat.bullet:
-            _draw_blue_pill(overlay, w // 2, max(hy + 44, 985), beat.bullet, font_bold, font_size=30, max_width=920, pad_x=40, pad_y=13, border_w=3)
+            _draw_blue_pill(overlay, w // 2, max(hy + 44, 985), beat.bullet, font_bold, font_size=30, max_width=920, pad_x=40, pad_y=13, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
 
         ov_arr = np.asarray(overlay, dtype=np.uint8)
         ov_nz = np.where(ov_arr[:, :, 3].any(axis=1))[0]
