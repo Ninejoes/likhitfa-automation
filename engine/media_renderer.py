@@ -187,29 +187,30 @@ def _clean_text(text: str) -> str:
 
 def _pick_hero_for_text(text: str, idx: int) -> str:
     t = text or ""
+    # Only map a deity portrait file when the post actually names THAT deity (never show the wrong deity's face!)
     if any(k in t for k in ("พิฆเนศ", "คเณศ")):
         return "ganesha.png"
-    if any(k in t for k in ("เวสสุวรรณ", "คุ้มครอง", "ปู่เวส")):
+    if any(k in t for k in ("เวสสุวรรณ", "ปู่เวส")):
         return "wessuwan.png"
+    if any(k in t for k in ("ลักษมี", "พระแม่ลักษมี")):
+        return "lakshmi.png"
+    if any(k in t for k in ("ราหู", "พระราหู", "แก้ชง")):
+        return "rahu.png" if (_assets_dir() / "brand" / "deities" / "rahu.png").exists() else "lotus.png"
+    if any(k in t for k in ("กวนอิม", "กวนซืออิม", "โพธิสัตว์กวนอิม")):
+        return "guanyin.png" if (_assets_dir() / "brand" / "deities" / "guanyin.png").exists() else "lotus.png"
     if any(k in t for k in ("พญานาค", "นาคราช", "ศรีสุทโธ", "ฝันเห็นงู", "งูใหญ่")):
         return "naga.png" if (_assets_dir() / "brand" / "deities" / "naga.png").exists() else "dream-snake.png"
-    if any(k in t for k in ("ลักษมี", "พระแม่")):
-        return "lakshmi.png"
     if any(k in t for k in ("พระพรหม", "พรหม")):
-        return "brahma.png" if (_assets_dir() / "brand" / "deities" / "brahma.png").exists() else "ganesha.png"
-    if any(k in t for k in ("ราหู", "พระราหู", "แก้ชง")):
-        return "rahu.png" if (_assets_dir() / "brand" / "deities" / "rahu.png").exists() else "wessuwan.png"
-    if any(k in t for k in ("กวนอิม", "กวนซืออิม", "โพธิสัตว์")):
-        return "guanyin.png" if (_assets_dir() / "brand" / "deities" / "guanyin.png").exists() else "lotus.png"
-    if any(k in t for k in ("บทสวด", "อวยพร", "ขอพร", "สาธุ")):
-        available = [f for f in ("ganesha.png", "lakshmi.png", "wessuwan.png", "naga.png", "brahma.png", "rahu.png", "guanyin.png") if (_assets_dir() / "brand" / "deities" / f).exists()]
-        return available[idx % len(available)] if available else "ganesha.png"
+        return "brahma.png" if (_assets_dir() / "brand" / "deities" / "brahma.png").exists() else "lotus.png"
+    # Other revered deities/saints without dedicated portrait files yet use respectful sacred lotus emblem over starry sky
+    if any(k in t for k in ("พระศิวะ", "พระนารายณ์", "อุมาเทวี", "สุรัสวดี", "พระแม่กาลี", "พญาครุฑ", "สังกัจจายน์", "พระสีวลี", "หลวงปู่ทวด", "ปิยมหาราช", "ไภษัชยคุรุ", "บทสวด", "อวยพร", "ขอพร", "สาธุ")):
+        return "lotus.png"
     if any(k in t for k in ("เงิน", "ทรัพย์", "โชค", "เหรียญ", "เลข", "จับปลา")):
         return "coins.png"
     if any(k in t for k in ("ไพ่", "ทาโรต์", "ยิปซี", "เลือกไพ่")):
         return "tarot-sun.png"
     if any(k in t for k in ("ความรัก", "เนื้อคู่", "เสน่ห์", "เมตตา")):
-        return "lakshmi.png"
+        return "lotus.png"
     if any(k in t for k in ("ฝัน", "งู")):
         return "dream-snake.png"
     if any(k in t for k in ("ฮวงจุ้ย", "โต๊ะ", "บัว", "พระ", "สงบ")):

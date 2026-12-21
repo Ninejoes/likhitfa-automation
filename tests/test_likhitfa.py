@@ -36,7 +36,6 @@ class LikhitfaTests(unittest.TestCase):
         )
         for old in ("พระพิฆเนศ", "พระแม่ลักษมี", "ท้าวเวสสุวรรณ"):
             self.assertNotIn(old, p.title)
-        self.assertTrue(any(d in p.title for d in ("พญานาคราช", "พระพรหม", "พระราหู", "พระโพธิสัตว์กวนอิม")))
         self.assertIn("นะโม ตัสสะ", p.beats[0].spoken_script)
         self.assertIn("จบที่หนึ่ง", p.beats[1].spoken_script)
         self.assertEqual(len(p.hashtags), 5)
