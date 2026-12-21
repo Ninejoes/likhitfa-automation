@@ -34,7 +34,11 @@ class LikhitfaTests(unittest.TestCase):
             slot_time="21:00",
             posted_titles=["บูชาพระพิฆเนศ", "บูชาพระแม่ลักษมี", "บูชาท้าวเวสสุวรรณ"],
         )
-        self.assertIn("พญานาคราช", p.title)
+        for old in ("พระพิฆเนศ", "พระแม่ลักษมี", "ท้าวเวสสุวรรณ"):
+            self.assertNotIn(old, p.title)
+        self.assertTrue(any(d in p.title for d in ("พญานาคราช", "พระพรหม", "พระราหู", "พระโพธิสัตว์กวนอิม")))
+        self.assertIn("นะโม ตัสสะ", p.beats[0].spoken_script)
+        self.assertIn("จบที่หนึ่ง", p.beats[1].spoken_script)
         self.assertEqual(len(p.hashtags), 5)
 
     def test_dry_run_photo_card_pipeline(self) -> None:

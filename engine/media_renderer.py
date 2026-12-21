@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import logging
 import math
 import os
 import re
@@ -14,11 +16,25 @@ from zoneinfo import ZoneInfo
 
 import edge_tts
 import numpy as np
+import requests
 from PIL import Image, ImageDraw, ImageFilter, ImageFont, ImageOps
 
 from engine.content_writer import LikhitfaPost
 
-VOICE_NAME = "th-TH-PremwadeeNeural"  # Calm warm Thai female narrator
+logger = logging.getLogger(__name__)
+VOICE_NAME = "th-TH-PremwadeeNeural"  # Calm warm Thai female narrator (NO male fallback)
+GEMINI_TTS_ENDPOINT = "https://generativelanguage.googleapis.com/v1beta/interactions"
+GEMINI_TTS_VOICE = "Aoede"  # Serene, expressive, human-like Thai female voice
+DEITY_FILES = {
+    "ganesha.png",
+    "lakshmi.png",
+    "wessuwan.png",
+    "naga.png",
+    "brahma.png",
+    "rahu.png",
+    "guanyin.png",
+}
+_CHANT_WORDS = ("นะโม", "คาถา", "บทสวด", "สวดบูชา", "โอม", "จบที่", "สาธุ", "อวยพร", "องค์เทพ")
 HERO_ASSETS = ("zodiac-wheel.png", "coins.png", "tarot-sun.png", "crystal-ball.png", "dream-snake.png", "lotus.png")
 BG_FILES = ("bg_01_milkyway.jpg", "bg_02_lake_stars.jpg", "bg_03_aurora_sky.jpg", "bg_04_golden_horizon.jpg")
 _CAUTION_WORDS = ("ระวัง", "อย่าประมาท", "อย่าเพิ่ง", "อย่าตัดสินใจ", "อย่าย้าย", "หลีกเลี่ยง", "ควรเลี่ยง", "กาลกิณี", "ห้าม", "ปีชง", "ชงตรง", "ติดขัด", "อุปสรรค")
@@ -175,13 +191,19 @@ def _pick_hero_for_text(text: str, idx: int) -> str:
         return "ganesha.png"
     if any(k in t for k in ("เวสสุวรรณ", "คุ้มครอง", "ปู่เวส")):
         return "wessuwan.png"
-    if any(k in t for k in ("พญานาค", "นาคราช", "ฝันเห็นงู", "งูใหญ่")):
-        return "dream-snake.png"
+    if any(k in t for k in ("พญานาค", "นาคราช", "ศรีสุทโธ", "ฝันเห็นงู", "งูใหญ่")):
+        return "naga.png" if (_assets_dir() / "brand" / "deities" / "naga.png").exists() else "dream-snake.png"
     if any(k in t for k in ("ลักษมี", "พระแม่")):
         return "lakshmi.png"
+    if any(k in t for k in ("พระพรหม", "พรหม")):
+        return "brahma.png" if (_assets_dir() / "brand" / "deities" / "brahma.png").exists() else "ganesha.png"
+    if any(k in t for k in ("ราหู", "พระราหู", "แก้ชง")):
+        return "rahu.png" if (_assets_dir() / "brand" / "deities" / "rahu.png").exists() else "wessuwan.png"
+    if any(k in t for k in ("กวนอิม", "กวนซืออิม", "โพธิสัตว์")):
+        return "guanyin.png" if (_assets_dir() / "brand" / "deities" / "guanyin.png").exists() else "lotus.png"
     if any(k in t for k in ("บทสวด", "อวยพร", "ขอพร", "สาธุ")):
-        deities = ("ganesha.png", "lakshmi.png", "wessuwan.png")
-        return deities[idx % len(deities)]
+        available = [f for f in ("ganesha.png", "lakshmi.png", "wessuwan.png", "naga.png", "brahma.png", "rahu.png", "guanyin.png") if (_assets_dir() / "brand" / "deities" / f).exists()]
+        return available[idx % len(available)] if available else "ganesha.png"
     if any(k in t for k in ("เงิน", "ทรัพย์", "โชค", "เหรียญ", "เลข", "จับปลา")):
         return "coins.png"
     if any(k in t for k in ("ไพ่", "ทาโรต์", "ยิปซี", "เลือกไพ่")):
@@ -195,6 +217,29 @@ def _pick_hero_for_text(text: str, idx: int) -> str:
     if any(k in t for k in ("ลูกแก้ว", "ฤกษ์", "พลัง")):
         return "crystal-ball.png"
     return HERO_ASSETS[idx % len(HERO_ASSETS)]
+
+
+def _load_deity_full_bg(deity_file: str, w: int, h: int) -> Image.Image | None:
+    """Load sacred deity portrait as FULL-BLEED celestial background with subtle dark scrim for crisp Thai text."""
+    p = _assets_dir() / "brand" / "deities" / deity_file
+    if not p.exists():
+        return None
+    im = ImageOps.fit(Image.open(p).convert("RGB"), (w, h), Image.Resampling.LANCZOS, centering=(0.5, 0.35)).convert("RGBA")
+    # Soft top + bottom dark gradient scrim so sacred deity shines brightly in center while captions remain razor-sharp
+    scrim = np.zeros((h, w, 4), dtype=np.uint8)
+    ys = np.linspace(0.0, 1.0, h)
+    a = np.zeros(h, dtype=np.float32)
+    top_n = int(h * 0.25)
+    if top_n > 0:
+        a[:top_n] = 165.0 * (1.0 - ys[:top_n] / 0.25) ** 1.3
+    bot_s = int(h * 0.48)
+    if bot_s < h:
+        a[bot_s:] = np.maximum(a[bot_s:], 210.0 * ((ys[bot_s:] - 0.48) / 0.52) ** 1.25)
+    scrim[:, :, 0] = 6
+    scrim[:, :, 1] = 8
+    scrim[:, :, 2] = 18
+    scrim[:, :, 3] = a[:, None].astype(np.uint8)
+    return Image.alpha_composite(im, Image.fromarray(scrim, "RGBA"))
 
 
 def _wrap_text(text: str, font: ImageFont.FreeTypeFont, max_w: int, max_lines: int = 3) -> list[str]:
@@ -431,18 +476,48 @@ def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_pa
     p_top = pal["pill_top"]  # type: ignore[assignment]
     p_bot = pal["pill_bot"]  # type: ignore[assignment]
     p_glow = pal["pill_glow"]  # type: ignore[assignment]
-    canvas = _load_celestial_bg(0, w, h, preferred_bg=str(pal["bg_file"]))
+    hero_file = _pick_hero_for_text(post.title + post.category, 0)
+    is_deity_bg = hero_file in DEITY_FILES
+    deity_full = _load_deity_full_bg(hero_file, w, h) if is_deity_bg else None
+    canvas = deity_full if deity_full is not None else _load_celestial_bg(0, w, h, preferred_bg=str(pal["bg_file"]))
     font_bold = fonts_dir / "Kanit-Bold.ttf"
     f_bold = ImageFont.truetype(str(font_bold.resolve()), 44)
     f_bul = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 27)
     f_meta = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 24)
     today = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
-    hero = _load_png(_pick_hero_for_text(post.title + post.category, 0))
+    hero = _load_png(hero_file)
     tone = "coral" if any(k in (post.title + post.summary) for k in _CAUTION_WORDS) else str(pal["tone"])
     head_col = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
     sub_lbl = _medallion_sub_label(post.title, post.category, post.summary)
 
-    if layout == "horoscope_split":
+    if is_deity_bg and deity_full is not None:
+        # FULL-BLEED DEITY PHOTO CARD: Sacred deity shines across top/center — zero medallion blocking the face!
+        _draw_blue_pill(canvas, w // 2, 84, post.category, font_bold, font_size=34, max_width=860, pad_x=42, pad_y=12, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        d = ImageDraw.Draw(canvas)
+        top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
+        _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 134), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
+        y = 665
+        for line in _wrap_text(post.title, f_bold, w - 120, max_lines=2):
+            _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
+            y += 58
+        ctop, cbot = max(y + 18, 800), 1245
+        glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(glass).rounded_rectangle([54, ctop, w - 54, cbot], radius=28, fill=(8, 12, 26, 178), outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
+        canvas = Image.alpha_composite(canvas, glass)
+        d = ImageDraw.Draw(canvas)
+        by = ctop + 32
+        for sl in _wrap_text(post.summary, f_bul, w - 168, max_lines=2):
+            d.text((86, by), sl, font=f_bul, fill=(254, 243, 199, 255))
+            by += 38
+        by += 14
+        for b in post.bullets[:3]:
+            for bl in _wrap_text(f"• {b}", f_bul, w - 168, max_lines=2):
+                if by + 36 < cbot - 16:
+                    d.text((86, by), bl, font=f_bul, fill=(255, 255, 255, 255))
+                    by += 38
+            by += 10
+
+    elif layout == "horoscope_split":
         # 08:00 Editorial Split: Medallion TOP-LEFT, Headline RIGHT, Wide Glass Card Deck BELOW!
         _draw_blue_pill(canvas, 700, 92, post.category, font_bold, font_size=32, max_width=580, pad_x=38, pad_y=12, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
         _draw_medallion(canvas, 225, 290, 145, hero, tone=tone)
@@ -578,16 +653,95 @@ def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_pa
     return output_path
 
 
-def synthesize_thai_voice(text: str, out_wav: Path) -> float:
+def _synthesize_gemini_tts_female(text: str, out_raw: Path, api_key: str, is_chanting: bool = False) -> bool:
+    """Natural human-like Thai female voice via Gemini 3.8 Flash TTS (Aoede) — serene slow chanting when is_chanting=True."""
+    model = os.environ.get("GEMINI_TTS_MODEL", "gemini-3.8-flash-tts").strip()
+    voice = os.environ.get("GEMINI_TTS_VOICE", GEMINI_TTS_VOICE).strip() or GEMINI_TTS_VOICE
+    if is_chanting:
+        style = (
+            "A serene, reverent, gentle Thai female voice chanting a sacred Thai/Pali mantra calmly and slowly; "
+            "warm meditative pacing, clear distinct syllable articulation, peaceful pauses between lines, "
+            "like a comforting temple blessing chant at night."
+        )
+    else:
+        style = (
+            "A warm, calm, friendly young adult Thai female astrologer and storyteller (ลิขิตฟ้า); "
+            "natural human-like intonation, soothing trustworthy tone, clear Thai pronunciation."
+        )
+    body = {
+        "model": model,
+        "input": [
+            {
+                "type": "user_input",
+                "content": [
+                    {
+                        "type": "text",
+                        "text": _clean_text(text),
+                        "annotations": [{"type": "speech_metadata", "style": style}],
+                    }
+                ],
+            }
+        ],
+        "response_format": {"type": "audio"},
+        "generation_config": {"speech_config": [{"voice": voice}]},
+    }
+    for attempt in range(3):
+        try:
+            resp = requests.post(
+                GEMINI_TTS_ENDPOINT,
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                json=body,
+                timeout=(15, 110),
+            )
+            if resp.ok:
+                payload = resp.json()
+                encoded = (payload.get("output_audio") or {}).get("data")
+                if not encoded:
+                    for step in reversed(payload.get("steps") or []):
+                        if step.get("type") != "model_output":
+                            continue
+                        for part in step.get("content") or []:
+                            if part.get("type") == "audio" and part.get("data"):
+                                encoded = part["data"]
+                                break
+                        if encoded:
+                            break
+                if encoded:
+                    out_raw.write_bytes(base64.b64decode(encoded))
+                    return out_raw.exists() and out_raw.stat().st_size > 200
+            logger.warning("Gemini TTS HTTP %s (attempt %d/3)", resp.status_code, attempt + 1)
+            if resp.status_code in (400, 401, 403, 404):
+                return False
+        except Exception as exc:
+            logger.warning("Gemini TTS error (attempt %d/3): %s", attempt + 1, exc)
+        time.sleep(2 * (attempt + 1))
+    return False
+
+
+def synthesize_thai_voice(text: str, out_wav: Path, is_chanting: bool = False) -> float:
+    """Gemini 3.8 Flash TTS (Aoede) first; strictly female th-TH-PremwadeeNeural fallback (slow -14% for chanting)."""
+    api_key = os.environ.get("GEMINI_API_KEY", "").strip()
+    if api_key:
+        raw_audio = out_wav.with_suffix(".gemini_audio")
+        if _synthesize_gemini_tts_female(text, raw_audio, api_key, is_chanting=is_chanting):
+            try:
+                subprocess.run(["ffmpeg", "-y", "-i", str(raw_audio), "-ar", "44100", "-ac", "2", str(out_wav)], check=True, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                raw_audio.unlink(missing_ok=True)
+                with wave.open(str(out_wav), "rb") as wf:
+                    return wf.getnframes() / float(wf.getframerate() or 44100)
+            except Exception as exc:
+                logger.warning("Gemini TTS ffmpeg convert failed (%s); falling back to female Edge-TTS.", exc)
+                raw_audio.unlink(missing_ok=True)
+
     mp3_path = out_wav.with_suffix(".mp3")
+    rate_arg = "-14%" if is_chanting else "+0%"
     last_exc: Exception | None = None
     for attempt in range(1, 5):
-        voice = VOICE_NAME if attempt <= 3 else "th-TH-NiwatNeural"
         try:
             async def _run() -> None:
-                await edge_tts.Communicate(_clean_text(text), voice, rate="+0%").save(str(mp3_path))
+                await edge_tts.Communicate(_clean_text(text), VOICE_NAME, rate=rate_arg).save(str(mp3_path))
 
-            asyncio.run(asyncio.wait_for(_run(), timeout=15))
+            asyncio.run(asyncio.wait_for(_run(), timeout=30 if is_chanting else 15))
             if mp3_path.exists() and mp3_path.stat().st_size > 0:
                 last_exc = None
                 break
@@ -600,6 +754,38 @@ def synthesize_thai_voice(text: str, out_wav: Path) -> float:
     mp3_path.unlink(missing_ok=True)
     with wave.open(str(out_wav), "rb") as wf:
         return wf.getnframes() / float(wf.getframerate() or 44100)
+
+
+def _synth_temple_drone(out_wav: Path, duration_s: float, sr: int = 44100) -> Path:
+    """Subtle sacred singing-bowl / warm harmonic drone mixed quietly under prayer chants."""
+    n = max(sr, int(round(duration_s * sr)))
+    t = np.arange(n, dtype=np.float32) / float(sr)
+    # Deep calm harmonic singing bowl chord (136.1 Hz Om tone + fifth 204.15 Hz + octave 272.2 Hz)
+    drone = (
+        0.55 * np.sin(2.0 * math.pi * 136.1 * t)
+        + 0.28 * np.sin(2.0 * math.pi * 204.15 * t)
+        + 0.17 * np.sin(2.0 * math.pi * 272.2 * t)
+    )
+    # Gentle breathing shimmer + occasional soft temple chime every 9 seconds
+    shimmer = 0.72 + 0.28 * np.sin(2.0 * math.pi * 0.14 * t)
+    sig = drone * shimmer * 0.055
+    for start_s in range(0, int(duration_s), 9):
+        s_idx = int(start_s * sr)
+        e_idx = min(n, s_idx + int(4.5 * sr))
+        ct = t[s_idx:e_idx] - start_s
+        bell = (np.sin(2.0 * math.pi * 528.0 * ct) + 0.3 * np.sin(2.0 * math.pi * 1056.0 * ct)) * np.exp(-ct * 1.15)
+        sig[s_idx:e_idx] += bell * 0.06
+    fade_n = min(n // 4, int(1.5 * sr))
+    sig[:fade_n] *= np.linspace(0.0, 1.0, fade_n, dtype=np.float32)
+    sig[-fade_n:] *= np.linspace(1.0, 0.0, fade_n, dtype=np.float32)
+    pcm = np.clip(sig * 32767.0, -32767, 32767).astype(np.int16)
+    stereo = np.column_stack((pcm, pcm)).ravel()
+    with wave.open(str(out_wav), "wb") as wf:
+        wf.setnchannels(2)
+        wf.setsampwidth(2)
+        wf.setframerate(sr)
+        wf.writeframes(stereo.tobytes())
+    return out_wav
 
 
 def _extract_env(wav_path: Path, n_frames: int, fps: int) -> np.ndarray:
@@ -714,34 +900,50 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
     f_date = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 25)
     today_str = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
 
+    is_post_chant = any(k in f"{post.title} {post.category}" for k in _CHANT_WORDS)
     beat_specs: list[dict[str, object]] = []
     aligned_wavs: list[Path] = []
     for idx, beat in enumerate(post.beats):
+        is_beat_chant = is_post_chant or any(k in f"{beat.tag} {beat.headline} {beat.spoken_script}" for k in _CHANT_WORDS)
         wav = work_dir / f"beat_{idx:02d}.wav"
-        dur = synthesize_thai_voice(beat.spoken_script, wav)
-        n_f = max(fps, int(round((dur + (0.14 if idx < len(post.beats) - 1 else 0.38)) * fps)))
+        dur = synthesize_thai_voice(beat.spoken_script, wav, is_chanting=is_beat_chant)
+        n_f = max(fps, int(round((dur + (0.28 if (is_beat_chant and idx < len(post.beats) - 1) else (0.14 if idx < len(post.beats) - 1 else 0.45))) * fps)))
         env = _extract_env(wav, n_f, fps)
         pad_wav = work_dir / f"beat_aligned_{idx:02d}.wav"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav), "-af", f"apad=whole_dur={n_f / fps:.4f}", "-ar", "44100", "-ac", "2", str(pad_wav)], check=True)
         aligned_wavs.append(pad_wav)
 
-        # Oversized celestial background themed per slot
-        bg_oversized = _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"])).convert("RGB")
+        # Pick hero/deity BEFORE background so ANY deity post uses the FULL-BLEED deity painting as its background!
+        hero_query = f"{beat.tag or ''} {beat.headline or ''} {beat.bullet or ''} {post.title or ''} {post.category or ''}"
+        hero_file = _pick_hero_for_text(hero_query, idx)
+        is_deity_bg = hero_file in DEITY_FILES
+        deity_full = _load_deity_full_bg(hero_file, int(w * 1.06), int(h * 1.06)) if is_deity_bg else None
+        bg_oversized = (deity_full if deity_full is not None else _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"]))).convert("RGB")
 
-        # Build crisp transparent infographic overlay with distinct STRUCTURAL layout per slot!
+        # Build crisp transparent infographic overlay
         layout = str(pal.get("layout", "sacred_halo"))
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         top_title = _clean_text(beat.tag) or _clean_text(post.category)
-        hero_query = f"{beat.tag or ''} {beat.headline or ''} {beat.bullet or ''}"
-        if idx == 0:
-            hero_query = f"{hero_query} {post.title or ''}"
-        hero = _load_png(_pick_hero_for_text(hero_query, idx))
+        hero = _load_png(hero_file)
         tone = "coral" if any(k in f"{beat.headline} {beat.bullet} {beat.tag}" for k in _CAUTION_WORDS) else str(pal["tone"])
         head_fill = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
         sub_lbl = _medallion_sub_label(beat.headline, beat.tag, post.category)
         date_lbl = f"ลิขิตฟ้า • {pal['label']} • {today_str} ({idx + 1}/{len(post.beats)})"
 
-        if layout == "sunrise_arch":
+        if is_deity_bg and deity_full is not None:
+            # FULL-BLEED DEITY BACKGROUND MODE: Keep center sacred deity completely unobstructed!
+            _draw_blue_pill(overlay, w // 2, 128, top_title, font_bold, font_size=38, max_width=860, pad_x=44, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 184), date_lbl, f_date, fill=(254, 243, 199, 240), stroke_width=5)
+            # Soft golden mantra/headline perched cleanly in lower third beneath the deity!
+            hy = 1045
+            for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
+                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 8, 18, 255), stroke_width=9)  # type: ignore[arg-type]
+                hy += 76
+            if beat.bullet:
+                _draw_blue_pill(overlay, w // 2, max(hy + 42, 1215), beat.bullet, font_bold, font_size=29, max_width=900, pad_x=36, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+
+        elif layout == "sunrise_arch":
             # 06:00 Layout: Cathedral Glowing Arch Panel + Medallion on Arch Apex + 3 Lucky Color Swatches!
             od = ImageDraw.Draw(overlay)
             ax0, ay0, ax1, ay1 = 96, 420, w - 96, 1230
@@ -848,11 +1050,29 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
     with wave.open(str(narration_wav), "rb") as wf:
         total_dur = wf.getnframes() / float(wf.getframerate() or 44100)
 
+    final_audio = narration_wav
+    if is_post_chant:
+        drone_wav = _synth_temple_drone(work_dir / "temple_drone.wav", total_dur + 1.0)
+        mixed_wav = work_dir / "chant_mixed.wav"
+        try:
+            subprocess.run(
+                [
+                    "ffmpeg", "-y", "-v", "error",
+                    "-i", str(narration_wav), "-i", str(drone_wav),
+                    "-filter_complex", "[0:a]volume=1.0[v];[1:a]volume=0.80[b];[v][b]amix=inputs=2:duration=first:dropout_transition=2",
+                    "-ar", "44100", "-ac", "2", str(mixed_wav),
+                ],
+                check=True,
+            )
+            final_audio = mixed_wav
+        except Exception:
+            final_audio = narration_wav
+
     output_path.parent.mkdir(parents=True, exist_ok=True)
     cmd = [
         "ffmpeg", "-y", "-v", "error",
         "-f", "rawvideo", "-pix_fmt", "rgb24", "-s", f"{w}x{h}", "-r", str(fps), "-i", "-",
-        "-i", str(narration_wav),
+        "-i", str(final_audio),
         "-c:v", "libx264", "-preset", "veryfast", "-crf", "20", "-pix_fmt", "yuv420p",
         "-c:a", "aac", "-b:a", "192k", "-movflags", "+faststart", "-shortest", str(output_path),
     ]
