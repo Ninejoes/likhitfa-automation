@@ -47,7 +47,7 @@ def _load_png(name: str) -> Image.Image | None:
 
 
 LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
-    "06:00": {  # สีเสื้อมงคลประจำวัน — Dawn Indigo & Champagne Gold
+    "06:00": {  # สีเสื้อมงคลประจำวัน — Sunrise Arch Portal + 3 Color Swatches
         "bg_file": "bg_04_golden_horizon.jpg",
         "pill_top": (29, 111, 232),
         "pill_bot": (11, 71, 161),
@@ -57,8 +57,9 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (12, 20, 48, 175),
         "glass_border": (253, 224, 71, 150),
         "label": "สีเสื้อมงคลเช้า",
+        "layout": "sunrise_arch",
     },
-    "08:00": {  # ดวงวันนี้ 12 ราศี — Milky Way Royal Blue & Starlight Silver
+    "08:00": {  # ดวงวันนี้ 12 ราศี — Editorial Split (Medallion TOP-LEFT, Headline RIGHT)
         "bg_file": "bg_01_milkyway.jpg",
         "pill_top": (37, 99, 235),
         "pill_bot": (30, 58, 138),
@@ -68,8 +69,9 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (8, 20, 51, 178),
         "glass_border": (147, 197, 253, 170),
         "label": "ดวงวันนี้ 12 ราศี",
+        "layout": "horoscope_split",
     },
-    "11:30": {  # จัดอันดับราศีดวงเด่น — Aurora Emerald & Bright Gold
+    "11:30": {  # จัดอันดับราศีดวงเด่น — Asymmetric Spotlight (Text LEFT, Medallion RIGHT)
         "bg_file": "bg_03_aurora_sky.jpg",
         "pill_top": (13, 148, 136),
         "pill_bot": (15, 118, 110),
@@ -79,8 +81,9 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (6, 36, 36, 176),
         "glass_border": (94, 234, 212, 165),
         "label": "จัดอันดับดวงเด่น",
+        "layout": "asymmetric_right",
     },
-    "15:00": {  # เลขนำโชค & ศาสตร์ความเชื่อ — Starry Ruby & Rose Gold
+    "15:00": {  # เลขนำโชค & ศาสตร์ความเชื่อ — Double-Ring Orb + Lucky Ticket Card
         "bg_file": "bg_02_lake_stars.jpg",
         "pill_top": (225, 29, 72),
         "pill_bot": (159, 18, 57),
@@ -90,8 +93,9 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (45, 10, 24, 176),
         "glass_border": (253, 164, 175, 165),
         "label": "เลขนำโชคบ่าย",
+        "layout": "lucky_ticket",
     },
-    "18:30": {  # กิจกรรมทำนายดวง / เลือกไพ่ — Twilight Amethyst & Orchid
+    "18:30": {  # กิจกรรมทำนายดวง / เลือกไพ่ — 3-Card Fanned Tarot Spread
         "bg_file": "bg_01_milkyway.jpg",
         "pill_top": (124, 58, 237),
         "pill_bot": (76, 29, 149),
@@ -101,8 +105,9 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (27, 16, 53, 180),
         "glass_border": (196, 181, 253, 170),
         "label": "เลือกไพ่ค่ำนี้",
+        "layout": "tarot_deck",
     },
-    "21:00": {  # บทสวด & อวยพรก่อนนอน — Sacred Gold & Midnight Lotus
+    "21:00": {  # บทสวด & อวยพรก่อนนอน — Sacred Halo Rings Centerpiece
         "bg_file": "bg_04_golden_horizon.jpg",
         "pill_top": (217, 119, 6),
         "pill_bot": (146, 64, 14),
@@ -112,6 +117,7 @@ LIKHITFA_SLOT_PALETTES: dict[str, dict[str, object]] = {
         "glass_bg": (34, 20, 8, 176),
         "glass_border": (252, 211, 77, 170),
         "label": "บทสวดอวยพร",
+        "layout": "sacred_halo",
     },
 }
 
@@ -421,6 +427,7 @@ def _medallion_sub_label(headline: str, tag: str, category: str) -> str:
 def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_path: Path, slot_time: str | None = None) -> Path:
     w, h = 1080, 1350
     pal = resolve_likhitfa_palette(slot_time)
+    layout = str(pal.get("layout", "horoscope_split"))
     p_top = pal["pill_top"]  # type: ignore[assignment]
     p_bot = pal["pill_bot"]  # type: ignore[assignment]
     p_glow = pal["pill_glow"]  # type: ignore[assignment]
@@ -429,49 +436,139 @@ def render_likhitfa_photo_card(*, post: LikhitfaPost, fonts_dir: Path, output_pa
     f_bold = ImageFont.truetype(str(font_bold.resolve()), 44)
     f_bul = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 27)
     f_meta = ImageFont.truetype(str((fonts_dir / "Kanit-Medium.ttf").resolve()), 24)
-
-    # Top Slot-Themed Category Pill & Date Stamp
-    _draw_blue_pill(canvas, w // 2, 86, post.category, font_bold, font_size=34, max_width=880, pad_x=42, pad_y=14, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
     today = datetime.now(ZoneInfo("Asia/Bangkok")).strftime("%d/%m/%Y")
-    d = ImageDraw.Draw(canvas)
-    top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
-    _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 136), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
-
-    # Center Metallic Medallion + Sub-pill
     hero = _load_png(_pick_hero_for_text(post.title + post.category, 0))
     tone = "coral" if any(k in (post.title + post.summary) for k in _CAUTION_WORDS) else str(pal["tone"])
-    _draw_medallion(canvas, w // 2, 365, 148, hero, tone=tone)
-    sub_lbl = _medallion_sub_label(post.title, post.category, post.summary)
-    _draw_blue_pill(canvas, w // 2, 515, sub_lbl, font_bold, font_size=28, max_width=520, pad_x=34, pad_y=10, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-    # Bold Slot-Themed Outlined Headline over starry sky
-    d = ImageDraw.Draw(canvas)
-    y = 575
     head_col = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
-    for line in _wrap_text(post.title, f_bold, w - 120, max_lines=2):
-        _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
-        y += 58
+    sub_lbl = _medallion_sub_label(post.title, post.category, post.summary)
 
-    # Translucent Starlight Details Card over misty mountain base
-    ctop = max(y + 18, 725)
-    cbot = 1235
-    glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-    gd = ImageDraw.Draw(glass)
-    gd.rounded_rectangle([56, ctop, w - 56, cbot], radius=30, fill=pal["glass_bg"], outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
-    canvas = Image.alpha_composite(canvas, glass)
-    d = ImageDraw.Draw(canvas)
-    by = ctop + 32
-    sum_lines = _wrap_text(post.summary, f_bul, w - 170, max_lines=2)
-    for sl in sum_lines:
-        d.text((88, by), sl, font=f_bul, fill=(224, 234, 255, 255))
-        by += 38
-    by += 14
-    for b in post.bullets[:3]:
-        for bl in _wrap_text(f"• {b}", f_bul, w - 170, max_lines=2):
-            if by + 36 < cbot - 18:
-                d.text((88, by), bl, font=f_bul, fill=(255, 255, 255, 255))
-                by += 38
-        by += 10
+    if layout == "horoscope_split":
+        # 08:00 Editorial Split: Medallion TOP-LEFT, Headline RIGHT, Wide Glass Card Deck BELOW!
+        _draw_blue_pill(canvas, 700, 92, post.category, font_bold, font_size=32, max_width=580, pad_x=38, pad_y=12, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        _draw_medallion(canvas, 225, 290, 145, hero, tone=tone)
+        _draw_blue_pill(canvas, 225, 445, sub_lbl, font_bold, font_size=24, max_width=320, pad_x=24, pad_y=8, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        d = ImageDraw.Draw(canvas)
+        top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
+        _draw_outlined_text(d, (415, 148), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
+        y = 200
+        for line in _wrap_text(post.title, f_bold, 600, max_lines=3):
+            _draw_outlined_text(d, (415, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
+            y += 58
+        ctop, cbot = 520, 1230
+        glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glass)
+        gd.rounded_rectangle([54, ctop, w - 54, cbot], radius=30, fill=pal["glass_bg"], outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
+        canvas = Image.alpha_composite(canvas, glass)
+        d = ImageDraw.Draw(canvas)
+        by = ctop + 38
+        for sl in _wrap_text(post.summary, f_bul, w - 168, max_lines=2):
+            d.text((88, by), sl, font=f_bul, fill=(224, 234, 255, 255))
+            by += 40
+        by += 22
+        for idx_b, b in enumerate(post.bullets[:3]):
+            # Individual row cards inside the glass deck for editorial clarity
+            rb_top = by
+            row_lines = _wrap_text(b, f_bul, w - 210, max_lines=2)
+            rb_h = max(88, len(row_lines) * 38 + 30)
+            if rb_top + rb_h < cbot - 18:
+                row_ov = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+                ImageDraw.Draw(row_ov).rounded_rectangle([84, rb_top, w - 84, rb_top + rb_h], radius=18, fill=(255, 255, 255, 22), outline=pal["glass_border"], width=1)  # type: ignore[arg-type]
+                canvas = Image.alpha_composite(canvas, row_ov)
+                d = ImageDraw.Draw(canvas)
+                d.ellipse([104, rb_top + (rb_h - 36) // 2, 140, rb_top + (rb_h + 36) // 2], fill=p_top)  # type: ignore[arg-type]
+                d.text((115, rb_top + (rb_h - 26) // 2 - 2), str(idx_b + 1), font=f_meta, fill=(255, 255, 255, 255))
+                ly = rb_top + 15
+                for bl in row_lines:
+                    d.text((158, ly), bl, font=f_bul, fill=(255, 255, 255, 255))
+                    ly += 38
+                by += rb_h + 20
+
+    elif layout == "tarot_deck":
+        # 18:30 3-Card Fanned Tarot Spread (ใบที่ 1 | ใบที่ 2 | ใบที่ 3) across center!
+        _draw_blue_pill(canvas, w // 2, 82, post.category, font_bold, font_size=34, max_width=860, pad_x=42, pad_y=12, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        d = ImageDraw.Draw(canvas)
+        top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
+        _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 132), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
+        # 3 tilted vertical Tarot cards side-by-side!
+        card_specs = [
+            (215, 440, -7.0, "ใบที่ 1"),
+            (w // 2, 405, 0.0, "ใบที่ 2"),
+            (w - 215, 440, 7.0, "ใบที่ 3"),
+        ]
+        f_card = ImageFont.truetype(str(font_bold.resolve()), 30)
+        for idx_c, (ccx, ccy, ang, label) in enumerate(card_specs):
+            cw, ch = 250, 390
+            card = Image.new("RGBA", (cw + 40, ch + 40), (0, 0, 0, 0))
+            cd = ImageDraw.Draw(card)
+            cd.rounded_rectangle([24, 24, cw + 24, ch + 24], radius=24, fill=(6, 4, 18, 120))
+            cd.rounded_rectangle([20, 20, cw + 20, ch + 20], radius=24, fill=pal["glass_bg"], outline=pal["glass_border"], width=4)  # type: ignore[arg-type]
+            cd.rounded_rectangle([34, 34, cw + 6, ch + 6], radius=16, outline=(253, 224, 71, 180), width=2)
+            # Vector 4-point mystic star center of tarot card (never tofu!)
+            scx, scy = 20 + cw // 2, 20 + ch // 2 - 22
+            cd.ellipse([scx - 46, scy - 46, scx + 46, scy + 46], outline=(253, 224, 71, 210), width=3)
+            star_pts = [
+                (scx, scy - 30), (scx + 8, scy - 8), (scx + 30, scy), (scx + 8, scy + 8),
+                (scx, scy + 30), (scx - 8, scy + 8), (scx - 30, scy), (scx - 8, scy - 8),
+            ]
+            cd.polygon(star_pts, fill=(253, 224, 71, 235))
+            if hero is not None and idx_c == 1:
+                h_sm = hero.copy()
+                h_sm.thumbnail((118, 118), Image.Resampling.LANCZOS)
+                card.alpha_composite(h_sm, (20 + (cw - h_sm.width) // 2, 20 + (ch - h_sm.height) // 2 - 22))
+            cd.text((20 + (cw - f_card.getlength(label)) / 2, ch - 52), label, font=f_card, fill=(255, 255, 255, 255))
+            rot = card.rotate(ang, resample=Image.Resampling.BICUBIC, expand=True)
+            canvas.alpha_composite(rot, (ccx - rot.width // 2, ccy - rot.height // 2))
+        d = ImageDraw.Draw(canvas)
+        y = 665
+        for line in _wrap_text(post.title, f_bold, w - 120, max_lines=2):
+            _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
+            y += 58
+        ctop, cbot = max(y + 18, 800), 1235
+        glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(glass).rounded_rectangle([56, ctop, w - 56, cbot], radius=30, fill=pal["glass_bg"], outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
+        canvas = Image.alpha_composite(canvas, glass)
+        d = ImageDraw.Draw(canvas)
+        by = ctop + 32
+        for sl in _wrap_text(post.summary, f_bul, w - 170, max_lines=2):
+            d.text((88, by), sl, font=f_bul, fill=(233, 213, 255, 255))
+            by += 38
+        by += 14
+        for b in post.bullets[:3]:
+            for bl in _wrap_text(f"• {b}", f_bul, w - 170, max_lines=2):
+                if by + 36 < cbot - 18:
+                    d.text((88, by), bl, font=f_bul, fill=(255, 255, 255, 255))
+                    by += 38
+            by += 10
+
+    else:
+        # Classic centered medallion layout
+        _draw_blue_pill(canvas, w // 2, 86, post.category, font_bold, font_size=34, max_width=880, pad_x=42, pad_y=14, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        d = ImageDraw.Draw(canvas)
+        top_date = f"ลิขิตฟ้า • {pal['label']} • {today}"
+        _draw_outlined_text(d, ((w - f_meta.getlength(top_date)) / 2, 136), top_date, f_meta, fill=pal["head_fill"], stroke_width=5)  # type: ignore[arg-type]
+        _draw_medallion(canvas, w // 2, 365, 148, hero, tone=tone)
+        _draw_blue_pill(canvas, w // 2, 515, sub_lbl, font_bold, font_size=28, max_width=520, pad_x=34, pad_y=10, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        d = ImageDraw.Draw(canvas)
+        y = 575
+        for line in _wrap_text(post.title, f_bold, w - 120, max_lines=2):
+            _draw_outlined_text(d, ((w - f_bold.getlength(line)) / 2, y), line, f_bold, fill=head_col, stroke_width=8)  # type: ignore[arg-type]
+            y += 58
+        ctop, cbot = max(y + 18, 725), 1235
+        glass = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+        ImageDraw.Draw(glass).rounded_rectangle([56, ctop, w - 56, cbot], radius=30, fill=pal["glass_bg"], outline=pal["glass_border"], width=2)  # type: ignore[arg-type]
+        canvas = Image.alpha_composite(canvas, glass)
+        d = ImageDraw.Draw(canvas)
+        by = ctop + 32
+        for sl in _wrap_text(post.summary, f_bul, w - 170, max_lines=2):
+            d.text((88, by), sl, font=f_bul, fill=(224, 234, 255, 255))
+            by += 38
+        by += 14
+        for b in post.bullets[:3]:
+            for bl in _wrap_text(f"• {b}", f_bul, w - 170, max_lines=2):
+                if by + 36 < cbot - 18:
+                    d.text((88, by), bl, font=f_bul, fill=(255, 255, 255, 255))
+                    by += 38
+            by += 10
 
     footer = "ลิขิตฟ้า • ดูดวง เสริมมงคล • เพื่อความบันเทิง"
     _draw_outlined_text(d, ((w - f_meta.getlength(footer)) / 2, h - 70), footer, f_meta, fill=(226, 232, 240, 255), stroke_width=5)
@@ -631,35 +728,96 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
         # Oversized celestial background themed per slot
         bg_oversized = _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"])).convert("RGB")
 
-        # Build crisp transparent infographic overlay for this beat
+        # Build crisp transparent infographic overlay with distinct STRUCTURAL layout per slot!
+        layout = str(pal.get("layout", "sacred_halo"))
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         top_title = _clean_text(beat.tag) or _clean_text(post.category)
-        _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        d = ImageDraw.Draw(overlay)
-        date_lbl = f"ลิขิตฟ้า • {pal['label']} • {today_str} ({idx + 1}/{len(post.beats)})"
-        _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 186), date_lbl, f_date, fill=(226, 232, 240, 235), stroke_width=5)
-
         hero_query = f"{beat.tag or ''} {beat.headline or ''} {beat.bullet or ''}"
         if idx == 0:
             hero_query = f"{hero_query} {post.title or ''}"
         hero = _load_png(_pick_hero_for_text(hero_query, idx))
         tone = "coral" if any(k in f"{beat.headline} {beat.bullet} {beat.tag}" for k in _CAUTION_WORDS) else str(pal["tone"])
-        _draw_medallion(overlay, w // 2, 515, 190, hero, tone=tone)
-        sub_lbl = _medallion_sub_label(beat.headline, beat.tag, post.category)
-        _draw_blue_pill(overlay, w // 2, 705, sub_lbl, font_bold, font_size=32, max_width=540, pad_x=38, pad_y=11, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        # Focal Slot-Themed Headline directly under medallion
-        d = ImageDraw.Draw(overlay)
-        hy = 785
         head_fill = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
-        for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
-            _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
-            hy += 78
+        sub_lbl = _medallion_sub_label(beat.headline, beat.tag, post.category)
+        date_lbl = f"ลิขิตฟ้า • {pal['label']} • {today_str} ({idx + 1}/{len(post.beats)})"
 
-        # Actionable supporting pill beneath headline
-        if beat.bullet:
-            _draw_blue_pill(overlay, w // 2, max(hy + 44, 985), beat.bullet, font_bold, font_size=30, max_width=920, pad_x=40, pad_y=13, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+        if layout == "sunrise_arch":
+            # 06:00 Layout: Cathedral Glowing Arch Panel + Medallion on Arch Apex + 3 Lucky Color Swatches!
+            od = ImageDraw.Draw(overlay)
+            ax0, ay0, ax1, ay1 = 96, 420, w - 96, 1230
+            od.rounded_rectangle([ax0, ay0, ax1, ay1], radius=440, fill=pal["glass_bg"], outline=pal["glass_border"], width=4)  # type: ignore[arg-type]
+            _draw_blue_pill(overlay, w // 2, 135, top_title, font_bold, font_size=38, max_width=800, pad_x=42, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            _draw_medallion(overlay, w // 2, 415, 165, hero, tone=tone)
+            od = ImageDraw.Draw(overlay)
+            _draw_outlined_text(od, ((w - f_date.getlength(date_lbl)) / 2, 195), date_lbl, f_date, fill=(254, 243, 199, 235), stroke_width=5)
+            hy = 635
+            for hl in _wrap_text(beat.headline or post.title, f_head, 760, max_lines=2):
+                _draw_outlined_text(od, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
+                hy += 76
+            # 3 Lucky Color Swatch Dots row!
+            sw_y = hy + 34
+            for si, scol in enumerate(((250, 204, 21, 255), (56, 189, 248, 255), (244, 114, 182, 255))):
+                scx = w // 2 + (si - 1) * 90
+                od.ellipse([scx - 28, sw_y - 28, scx + 28, sw_y + 28], fill=scol, outline=(255, 255, 255, 255), width=4)
+            if beat.bullet:
+                _draw_blue_pill(overlay, w // 2, sw_y + 92, beat.bullet, font_bold, font_size=29, max_width=760, pad_x=34, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+
+        elif layout == "asymmetric_right":
+            # 11:30 Layout: Magazine Asymmetric — Headline & Pills LEFT, Medallion Spotlight RIGHT!
+            _draw_blue_pill(overlay, 330, 145, top_title, font_bold, font_size=36, max_width=540, pad_x=36, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            _draw_outlined_text(d, (68, 202), date_lbl, f_date, fill=(226, 232, 240, 235), stroke_width=5)
+            # Orbital ring + medallion pushed to RIGHT side
+            mcx, mcy = 815, 560
+            d.ellipse([mcx - 225, mcy - 225, mcx + 225, mcy + 225], outline=(110, 231, 183, 130), width=3)
+            _draw_medallion(overlay, mcx, mcy, 175, hero, tone=tone)
+            _draw_blue_pill(overlay, mcx, 770, sub_lbl, font_bold, font_size=26, max_width=360, pad_x=28, pad_y=10, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            hy = 370
+            for hl in _wrap_text(beat.headline or post.title, f_head, 540, max_lines=3):
+                _draw_outlined_text(d, (68, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
+                hy += 76
+            if beat.bullet:
+                _draw_blue_pill(overlay, 345, max(hy + 70, 960), beat.bullet, font_bold, font_size=28, max_width=560, pad_x=30, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+
+        elif layout == "lucky_ticket":
+            # 15:00 Layout: Double-Ring Mystic Orb + Horizontal Ticket Card Frame!
+            _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 188), date_lbl, f_date, fill=(253, 230, 138, 240), stroke_width=5)
+            d.ellipse([w // 2 - 220, 260, w // 2 + 220, 700], outline=(253, 164, 175, 160), width=4)
+            _draw_medallion(overlay, w // 2, 480, 172, hero, tone=tone)
+            # Horizontal framed Lucky Ticket Panel below orb
+            tk = Image.new("RGBA", (w, h), (0, 0, 0, 0))
+            td = ImageDraw.Draw(tk)
+            td.rounded_rectangle([72, 715, w - 72, 1085], radius=34, fill=pal["glass_bg"], outline=(253, 230, 138, 235), width=5)  # type: ignore[arg-type]
+            td.rounded_rectangle([88, 731, w - 88, 1069], radius=24, outline=(253, 164, 175, 150), width=2)
+            overlay = Image.alpha_composite(overlay, tk)
+            d = ImageDraw.Draw(overlay)
+            hy = 768
+            for hl in _wrap_text(beat.headline or post.title, f_head, 840, max_lines=2):
+                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=8)  # type: ignore[arg-type]
+                hy += 76
+            if beat.bullet:
+                _draw_blue_pill(overlay, w // 2, max(hy + 44, 985), beat.bullet, font_bold, font_size=29, max_width=820, pad_x=34, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+
+        else:
+            # 21:00 Layout: Sacred Halo Rings Centerpiece (deity blessing sanctuary!)
+            _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 186), date_lbl, f_date, fill=(254, 243, 199, 235), stroke_width=5)
+            # Concentric sacred lotus halo rings behind deity medallion
+            for rr, aa in ((265, 95), (235, 145)):
+                d.ellipse([w // 2 - rr, 520 - rr, w // 2 + rr, 520 + rr], outline=(253, 224, 71, aa), width=3)
+            _draw_medallion(overlay, w // 2, 520, 205, hero, tone=tone)
+            _draw_blue_pill(overlay, w // 2, 735, sub_lbl, font_bold, font_size=32, max_width=540, pad_x=38, pad_y=11, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
+            d = ImageDraw.Draw(overlay)
+            hy = 815
+            for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
+                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
+                hy += 78
+            if beat.bullet:
+                _draw_blue_pill(overlay, w // 2, max(hy + 44, 1015), beat.bullet, font_bold, font_size=30, max_width=920, pad_x=40, pad_y=13, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
 
         ov_arr = np.asarray(overlay, dtype=np.uint8)
         ov_nz = np.where(ov_arr[:, :, 3].any(axis=1))[0]
