@@ -1,0 +1,111 @@
+name: KruKeaw External Cloud Relay (24/7)
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '45 23 * * *'
+
+permissions:
+  contents: read
+  actions: write
+
+concurrency:
+  group: krukeaw-external-cloud-relay
+  cancel-in-progress: false
+
+jobs:
+  krukeaw-timer-relay:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - name: Verify cross-repo access & relay exact KruKeaw Bangkok slots
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT }}
+          TARGET_REPO: Ninejoes/krukeaw-automation
+          SELF_REPO: ${{ github.repository }}
+        run: |
+          python3 - << 'PY'
+          import datetime, json, os, subprocess, sys, time
+
+          target_repo = os.environ["TARGET_REPO"]
+          self_repo = os.environ["SELF_REPO"]
+
+          try:
+              probe = subprocess.check_output(
+                  ["gh", "api", f"repos/{target_repo}/actions/workflows/publish-krukeaw.yml/runs?per_page=5"],
+                  text=True,
+              )
+              runs = json.loads(probe).get("workflow_runs", [])
+              print(f"[KruKeaw Relay] Verified API access to {target_repo} (found {len(runs)} recent runs).", flush=True)
+          except subprocess.CalledProcessError as exc:
+              print(f"[KruKeaw Relay] ERROR: GH_PAT cannot access {target_repo} (exit {exc.returncode}).", flush=True)
+              sys.exit(1)
+
+          now = datetime.datetime.now(datetime.timezone.utc)
+          slots = [
+              (0, 0, "reel", "07:00"),
+              (2, 30, "photo-post", "09:30"),
+              (5, 0, "reel", "12:00"),
+              (8, 30, "photo-post", "15:30"),
+              (11, 0, "reel", "18:00"),
+              (13, 0, "reel", "20:00"),
+          ]
+          cands = []
+          for d in (0, 1):
+              bd = (now + datetime.timedelta(days=d)).date()
+              for h, m, mode, st in slots:
+                  dt = datetime.datetime(bd.year, bd.month, bd.day, h, m, 0, tzinfo=datetime.timezone.utc)
+                  if (dt - now).total_seconds() > 45:
+                      cands.append((dt, mode, st))
+          cands.sort(key=lambda x: x[0])
+          nxt, mode, st = cands[0]
+          wait = int((nxt - now).total_seconds())
+          print(f"[KruKeaw Relay] Next slot {st} ICT ({mode}) in {wait}s ({wait/60:.1f}m)", flush=True)
+
+          def sleep_hb(secs):
+              rem = max(0, int(secs))
+              while rem > 0:
+                  step = min(300, rem)
+                  time.sleep(step)
+                  rem -= step
+                  if rem > 0:
+                      print(f"[KruKeaw Relay] {rem}s remaining...", flush=True)
+
+          if wait > 3600:
+              sleep_hb(3600)
+              subprocess.run(["gh", "workflow", "run", "krukeaw-cloud-relay.yml", "--repo", self_repo], check=True)
+              sys.exit(0)
+
+          sleep_hb(wait)
+          now_ts = int(time.time())
+          runs = json.loads(
+              subprocess.check_output(
+                  ["gh", "api", f"repos/{target_repo}/actions/workflows/publish-krukeaw.yml/runs?per_page=5"],
+                  text=True,
+              )
+          ).get("workflow_runs", [])
+          recent = any(
+              r.get("created_at")
+              and (now_ts - int(datetime.datetime.fromisoformat(r["created_at"].replace("Z", "+00:00")).timestamp())) < 1800
+              and (r.get("status") in ("in_progress", "queued") or r.get("conclusion") == "success")
+              for r in runs
+          )
+          if not recent:
+              subprocess.run(
+                  [
+                      "gh", "workflow", "run", "publish-krukeaw.yml",
+                      "-f", f"mode={mode}",
+                      "-f", f"slot_time={st}",
+                      "-f", "publish=true",
+                      "--repo", target_repo,
+                  ],
+                  check=True,
+              )
+              print(f"[KruKeaw Relay] Fired {target_repo} {mode} ({st})!", flush=True)
+          else:
+              print(f"[KruKeaw Relay] Skipped {st} (already ran/active within 30m).", flush=True)
+
+          time.sleep(60)
+          subprocess.run(["gh", "workflow", "run", "krukeaw-cloud-relay.yml", "--repo", self_repo], check=True)
+          PY
