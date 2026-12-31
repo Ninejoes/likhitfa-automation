@@ -1027,7 +1027,11 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
         ov_y0, ov_y1 = (int(ov_nz[0]), int(ov_nz[-1]) + 1) if ov_nz.size else (0, 0)
 
         # Pre-render 1 or 2 burned-in subtitle overlays for mid-beat narration sync
-        chunks = _split_subtitle_chunks(beat.spoken_script)
+        chunks = _split_subtitle_chunks(beat.spoken_script) or [""]
+        # Estimate reading time from visible Thai characters, excluding the silent tail.
+        import unicodedata
+        weights = [max(4, sum(1 for c in part if not c.isspace() and not unicodedata.combining(c))) for part in chunks]
+        ends = np.cumsum(weights) * (max(1, round(dur * fps)) / sum(weights))
         sub_specs = []
         for ch in chunks:
             s_arr = np.asarray(_render_subtitle_overlay(ch, f_sub, w, h), dtype=np.uint8)
@@ -1036,7 +1040,7 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
             sub_specs.append((s_arr[:, :, :3].astype(np.uint16), ((s_arr[:, :, 3:4].astype(np.uint16) * 256) // 255), s_y0, s_y1))
 
         beat_specs.append({
-            "n_f": len(env),
+            "n_f": len(env), "ends": ends,
             "bg": bg_oversized,
             "ov_rgb": ov_arr[:, :, :3].astype(np.uint16),
             "ov_a": (ov_arr[:, :, 3:4].astype(np.uint16) * 256) // 255,
@@ -1106,7 +1110,7 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
 
                 _blend_band(cur, ov_rgb, ov_a, ov_y0, ov_y1, dy=dy, fade_u16=fade_u16)
 
-                sub_idx = min(len(sub_specs) - 1, int(prog * len(sub_specs)))
+                sub_idx = min(len(sub_specs) - 1, int(np.searchsorted(spec["ends"], lf, side="right")))
                 s_rgb, s_a, s_y0, s_y1 = sub_specs[sub_idx]
                 _blend_band(cur, s_rgb, s_a, s_y0, s_y1)
 
