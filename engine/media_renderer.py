@@ -992,8 +992,8 @@ def _draw_kanok_corners(draw: ImageDraw.ImageDraw, w: int, h: int, gold: str, al
     import math
     col = gold
     # Corner ornamental L-lines + leaf arcs
-    pad = 44
-    arm = 110
+    pad = 34
+    arm = 76
     for sx, sy, dx, dy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
         draw.line((sx, sy, sx + dx * arm, sy), fill=col, width=3)
         draw.line((sx, sy, sx, sy + dy * arm), fill=col, width=3)
@@ -1078,22 +1078,37 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
     is_emblem = bool(portrait and not is_deity_portrait)
     cx = [500, 690, 325][variant]
     if is_deity_portrait and portrait:
+        # TRUE FULL-BLEED 9:16 CINEMATIC PORTRAIT (edge-to-edge, NO box, NO white frame!)
         with Image.open(portrait) as src:
-            art = src.convert('RGBA')
-        backdrop = ImageOps.fit(art.convert('RGB'), (1080, 1920)).filter(ImageFilter.GaussianBlur(60))
-        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, 0.22)
-        _draw_kanok_corners(ImageDraw.Draw(base), 1080, 1920, accent)
-        art = ImageOps.contain(art, (808, 860), Image.Resampling.LANCZOS)
-        x, y = (1000 - art.width) // 2, 318 + (860 - art.height) // 2
-        mask = Image.new('L', art.size, 0)
-        ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width, art.height), radius=28, fill=255)
-        base.paste(art, (x, y), mask)
+            art_rgb = src.convert('RGB')
+        # Subtle slow zoom/pan Ken Burns feel per beat keeps video cinematic & alive
+        scale = 1.0 + 0.03 * (idx % 2)
+        sw, sh = int(1080 * scale), int(1920 * scale)
+        fitted = ImageOps.fit(art_rgb, (sw, sh), Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+        crop_x = (sw - 1080) // 2
+        crop_y = (sh - 1920) // 2
+        base = fitted.crop((crop_x, crop_y, crop_x + 1080, crop_y + 1920))
+        # Dual soft dark atmospheric scrim ONLY at top & bottom (deity shines full-strength in center!)
+        scrim = np.zeros((1920, 1080, 4), dtype=np.uint8)
+        ys = np.linspace(0.0, 1.0, 1920)
+        a = np.zeros(1920, dtype=np.float32)
+        top_n = int(1920 * 0.28)
+        a[:top_n] = 205.0 * (1.0 - ys[:top_n] / 0.28) ** 1.4
+        bot_start = int(1920 * 0.68)
+        a[bot_start:] = 225.0 * ((ys[bot_start:] - 0.68) / 0.32) ** 1.25
+        scrim[:, :, 0], scrim[:, :, 1], scrim[:, :, 2] = 10, 12, 22
+        scrim[:, :, 3] = np.clip(a, 0, 255).astype(np.uint8)[:, None]
+        base = Image.alpha_composite(base.convert('RGBA'), Image.fromarray(scrim, 'RGBA')).convert('RGB')
         d0 = ImageDraw.Draw(base)
-        d0.rounded_rectangle((x - 5, y - 5, x + art.width + 5, y + art.height + 5), radius=32, outline=accent, width=4)
-        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
-        label(title, 84, 128, 832, 134, 58, ink, True)
-        _draw_gold_divider(d0, 500, 282, 210, accent)
-        label(bullet, 96, y + art.height + 24, 808, 68, 35, accent, True)
+        _draw_kanok_corners(d0, 1080, 1920, accent)
+        # Floating borderless royal gold typography (matching Image 3!)
+        label('ลิขิตฟ้า.', 88, 78, 360, 56, 40, accent, False)
+        _editorial_lines(base, title, font, 78, 152, 864, 178, 68, '#050608', True)
+        _editorial_lines(base, title, font, 74, 148, 864, 178, 68, accent, True)
+        _draw_gold_divider(d0, 506, 344, 215, accent)
+        if bullet:
+            _editorial_lines(base, bullet, font, 94, 370, 824, 96, 40, '#050608', True)
+            _editorial_lines(base, bullet, font, 90, 366, 824, 96, 40, ink, True)
     elif is_emblem and portrait:
         base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=500, halo_cy=825, sky_override=sky_col, glow_rgb=glow_rgb)
         with Image.open(portrait) as src:
