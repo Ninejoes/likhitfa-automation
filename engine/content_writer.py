@@ -348,8 +348,7 @@ def _build_dynamic_deity_post(posted_titles: list[str] | set[str] | None = None)
     caption = (
         f"✨【{title}】\n\n{summary}\n\n"
         f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
-        "💬 พิมพ์ 'สาธุ' หรือคำอธิษฐานดีๆ ไว้ใต้โพสต์เพื่อรับพลังงานบวกไปด้วยกันนะคะ ✨\n\n"
-        + " ".join(tags)
+        + " ".join(tags[:3])
     )
     # REAL CHANTING BEATS: actually recite Namo + Mantra 3 times slowly & clearly!
     beats = [
@@ -377,9 +376,9 @@ def _build_dynamic_deity_post(posted_titles: list[str] | set[str] | None = None)
         LikhitfaBeat(
             "cta",
             "สาธุรับพร",
-            "พิมพ์ 'สาธุ' รับพลังมงคล",
-            f"เลขมงคลประจำองค์เทพวันนี้: {pair1}, {pair2}, {triple}",
-            f"สาธุ สาธุ สาธุ. พิมพ์คำว่า สาธุ ไว้ใต้โพสต์นี้นะคะ เลขมงคลประจำวันนี้คือ {pair1}, {pair2} และ {triple} ค่ะ.",
+            "ตั้งจิตก่อนพักผ่อน",
+            "ทบทวนเรื่องดี ๆ หนึ่งเรื่องในวันนี้",
+            "ขอให้คืนนี้ใจสงบ ลองนึกถึงสิ่งดี ๆ เพียงเรื่องเดียวที่เกิดขึ้นวันนี้นะคะ",
         ),
     ]
     return LikhitfaPost(title=title, category=f"บทสวด & อวยพร ({deity})", summary=summary, bullets=bullets, caption=caption, hashtags=tags, beats=beats)
@@ -443,8 +442,7 @@ def _episode_to_post(ep: dict[str, Any]) -> LikhitfaPost:
         f"✨【{ep['title']}】\n\n"
         f"{ep['summary']}\n\n"
         f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
-        "💬 ราศีหรือคำอธิษฐานของคุณเป็นยังไงบ้าง พิมพ์รับพลังดีๆ ไว้ใต้โพสต์ได้เลยนะคะ ✨\n\n"
-        + " ".join(tags)
+        + " ".join(tags[:3])
     )
     return LikhitfaPost(
         title=ep["title"],
@@ -476,9 +474,8 @@ def select_next_likhitfa_post(
             "โดยให้ tag เป็นชื่อหัวข้อช่วงสั้นๆ (<=18 ตัวอักษร เช่น 'ดวงเด่นประจำวัน', 'จุดที่ต้องระวัง', 'คำอวยพรลิขิตฟ้า'), "
             "headline เป็นประโยคหลักสั้นคม (เช่น 'ผู้ใหญ่เมตตา เปิดทางรับทรัพย์' หรือ 'อย่าประมาทเรื่องคำพูด'), "
             "bullet เป็นทริคสั้น 1 บรรทัด (<=45 ตัวอักษร), และ spoken_script เป็นคำพูดบรรยายนุ่มนวล 2 ประโยคเว้นวรรคชัดเจน "
-            "ถ้าหัวข้อเป็นบทสวด/บูชาองค์เทพ: ใน spoken_script **ต้องสวดท่องนะโม 3 จบและพระคาถาจริงครบ 3 จบแบบช้าๆ ชัดถ้อยชัดคำ** (ห้ามแค่พูดเกริ่นหรือเขียนย่อด้วย ...) + คำอวยพร + เลขมงคล 2-3 ตัว; ถ้าเป็นดูดวงให้มีคำทำนาย + ทริคเสริมดวง + เลขเด็ด 2-3 ตัว "
-            "ใส่ hashtags SEO ตามกระแสดูดวงไทย **ครบ 5 อันพอดี** ห้ามใส่ลิงก์ URL ในแคปชัน ตอบเป็น JSON เท่านั้น: "
-            '{"title":"...","category":"...","summary":"...","bullets":["1","2","3"],"hashtags":["#ลิขิตฟ้า","#ดูดวงวันนี้","#เลขเด็ด","#บทสวดมนต์","#สายมู"],"caption":"...","beats":[{"beat_id":"hook","tag":"...","headline":"...","bullet":"...","spoken_script":"..."}]}'
+            "เปิดด้วยสถานการณ์ในชีวิตประจำวัน ระบุว่าเป็นความเชื่อส่วนบุคคล แยกความเชื่อออกจากข้อแนะนำที่ทำได้จริง ปิดด้วยสิ่งที่ลองทำได้หนึ่งอย่าง ห้ามรับรองผล ห้ามชวนเสี่ยงโชคหรือขอให้พิมพ์รับพร ไม่แต่งคาถา ใช้ 2-3 แฮชแท็กที่ตรงเรื่อง ไม่มี URL ตอบเป็น JSON เท่านั้น "
+            '{"title":"...","category":"...","summary":"...","bullets":["1","2","3"],"hashtags":["#ลิขิตฟ้า","#ดูดวงวันนี้","#ความเชื่อ"],"caption":"...","beats":[{"beat_id":"hook","tag":"...","headline":"...","bullet":"...","spoken_script":"..."}]}'
         )
         avoid = "\n".join(list(posted_titles or [])[:6])
         prompt = (
@@ -486,6 +483,8 @@ def select_next_likhitfa_post(
             if (topic_prompt and topic_prompt.strip())
             else f"วันนี้วันที่ {today_th}\nหมวดรอบนี้ ({slot_cat}): {slot_desc}\nห้ามซ้ำหัวข้อเหล่านี้:\n{avoid}"
         )
+        lens = ("เรื่องเล่าที่มาของความเชื่อ", "คำถามทบทวนตัวเอง", "สถานการณ์ตัวอย่างกับทางเลือก", "กิจวัตรเล็ก ๆ ก่อนพักใจ")[(datetime.now(ZoneInfo("Asia/Bangkok")).toordinal() + {"08:00":0, "11:30":1, "18:30":2, "21:00":3}.get(slot_time, 0)) % 4]
+        prompt += f"\nแนวเล่ารอบนี้ {lens} ใช้ชื่อเรื่องจากเหตุการณ์เฉพาะ ห้ามฟันธงเรื่องเงินหรือสุขภาพ"
         obj = _call_gemini_json(sys_p, prompt, key)
         if obj and obj.get("title") and len(obj.get("beats") or []) >= 4:
             title = str(obj["title"]).strip()
@@ -497,10 +496,11 @@ def select_next_likhitfa_post(
                         break
                     if dtag not in raw_tags:
                         raw_tags.append(dtag)
-                tags = raw_tags[:5]
-                cap = re.sub(r"https?://\S+", "", str(obj.get("caption", ""))).strip()
-                if "#" not in cap:
-                    cap = f"{cap}\n\n{' '.join(tags)}"
+                tags = list(dict.fromkeys(raw_tags))[:3]
+                cap = re.sub(r"https?://\S+|#\S+", "", str(obj.get("caption") or "")).strip()
+                if not cap:
+                    cap = title + "\n" + str(obj.get("summary") or "")
+                cap += "\n\n" + " ".join(tags)
                 beats = [
                     LikhitfaBeat(
                         beat_id=str(b.get("beat_id", f"b{i}")),
