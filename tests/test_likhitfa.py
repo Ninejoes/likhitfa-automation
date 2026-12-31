@@ -9,7 +9,7 @@ from engine.pipeline import run_publish_pipeline
 
 class LikhitfaTests(unittest.TestCase):
     def test_hero_and_caution_tone_matching(self) -> None:
-        self.assertEqual(_pick_hero_for_text("ฝันเห็นงู/พญานาค ลางดี", 1), "dream-snake.png")
+        self.assertEqual(_pick_hero_for_text("ฝันเห็นงู/พญานาค ลางดี", 1), "naga.png")
         self.assertEqual(_medallion_tone("เสี่ยงโชคอย่างมีสติ", 0), "gold")
         self.assertEqual(_medallion_tone("ระวังคำพูดและคนใกล้ตัว", 0), "coral")
 
