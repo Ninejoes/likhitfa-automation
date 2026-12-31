@@ -41,7 +41,7 @@ def publish_youtube_short(video_path: Path, post: LikhitfaPost) -> str:
         "snippet": {
             "title": title,
             "description": desc[:4800],
-            "tags": [t.lstrip("#") for t in post.hashtags[:5]] + ["Shorts", "ลิขิตฟ้า"],
+            "tags": list(dict.fromkeys([t.lstrip("#") for t in post.hashtags[:5]] + ["Shorts", "ลิขิตฟ้า", "likhitfa", "สายมู", "ดูดวง", "วอลเปเปอร์มงคล"])),
             "categoryId": "22",
             "defaultLanguage": "th",
             "defaultAudioLanguage": "th",

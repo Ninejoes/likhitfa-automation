@@ -28,14 +28,14 @@ jobs:
           import datetime, json, os, subprocess, sys, time
           repo = os.environ["REPO"]
           now = datetime.datetime.now(datetime.timezone.utc)
-          # Anti-spam staggered Bangkok ICT slots: 06:42, 12:38, 19:08, 21:22 (+ daily deterministic jitter ±4m)
-          # Minimum 34+ min buffer from every other page!
+          # SEO-timed anti-spam Bangkok ICT slots: 06:42, 11:44, 19:18, 20:54 (+ daily deterministic jitter ±4m)
+          # Aligned to Thailand mutelu/fortune peak windows (morning, lunch, evening, bedtime); >= 33m gap from every other page!
           import hashlib
           slots = [
-              (23, 42, "reel", "06:00"),  # 06:42 ICT (prev UTC day)
-              (5, 38, "reel", "11:30"),   # 12:38 ICT
-              (12, 8, "reel", "18:30"),   # 19:08 ICT
-              (14, 22, "reel", "21:00"),  # 21:22 ICT
+              (23, 42, "reel", "06:00"),  # 06:42 ICT (prev UTC day) — morning auspicious colors & prayer
+              (4, 44, "reel", "11:30"),   # 11:44 ICT — pre-lunch daily horoscope wave
+              (12, 18, "reel", "18:30"),  # 19:18 ICT — prime-time deity worship & fortune
+              (13, 54, "reel", "21:00"),  # 20:54 ICT — bedtime calming prayer & blessing
           ]
           cands = []
           for d in (0, 1):

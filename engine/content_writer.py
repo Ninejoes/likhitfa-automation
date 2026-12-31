@@ -263,6 +263,10 @@ BLESSING_ANGLES = (
 
 def _pick_random_deity(posted_titles: list[str] | set[str] | None = None) -> tuple[str, str, str, list[str]]:
     recent = " ".join(list(posted_titles or [])[-36:])
+    # Prefer a completely different base deity before cycling another form (ปาง) of a recent deity
+    distinct = [d for d in DEITY_PROFILES if d[0].split(" ปาง")[0] not in recent]
+    if distinct:
+        return random.choice(distinct)
     fresh = [d for d in DEITY_PROFILES if d[0] not in recent]
     return random.choice(fresh or DEITY_PROFILES)
 

@@ -43,12 +43,13 @@ jobs:
               sys.exit(1)
 
           now = datetime.datetime.now(datetime.timezone.utc)
-          # Anti-spam staggered KruKeaw ICT slots: 07:19, 16:12, 19:43 (+ daily deterministic jitter ±4m)
+          # SEO-timed anti-spam KruKeaw ICT slots: 08:47, 14:38, 18:37 (+ daily deterministic jitter ±4m)
+          # Aligned to Thailand education peaks (morning brain-fresh, afternoon break, parent-child homework)!
           import hashlib
           slots = [
-              (0, 19, "reel", "07:00"),   # 07:19 ICT
-              (9, 12, "reel", "15:30"),   # 16:12 ICT
-              (12, 43, "reel", "20:00"),  # 19:43 ICT
+              (1, 47, "reel", "07:00"),   # 08:47 ICT — morning learning peak (09:00-11:00 wave)
+              (7, 38, "reel", "15:30"),   # 14:38 ICT — afternoon quick math trick (15:00 wave)
+              (11, 37, "reel", "20:00"),  # 18:37 ICT — parent-child homework prime time
           ]
           cands = []
           for d in (0, 1):
