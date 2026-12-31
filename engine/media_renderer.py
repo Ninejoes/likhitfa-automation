@@ -922,7 +922,14 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
         bg_oversized = (deity_full if deity_full is not None else _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"]))).convert("RGB")
 
         # Build crisp transparent infographic overlay
-        layout = str(pal.get("layout", "sacred_halo"))
+        # Keep prayer scenes steady; alternate the reading and medallion views for other stories.
+        layout = "sacred_halo"
+        if not is_post_chant and not is_beat_chant:
+            layouts = ("sunrise_arch", "asymmetric_right", "lucky_ticket", "sacred_halo")
+            variant = sum(map(ord, post.title)) % len(layouts)
+            layout = layouts[(variant + idx // 2) % len(layouts)]
+            if len(beat.headline or post.title) > 36 and layout == "asymmetric_right":
+                layout = "sunrise_arch"
         overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
         top_title = _clean_text(beat.tag) or _clean_text(post.category)
         hero = _load_png(hero_file)
