@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import base64
+import json
 import logging
 import math
 import os
@@ -926,54 +927,119 @@ def _editorial_lines(canvas, text, font_path, x, y, width, height, size, color, 
         box = font.getbbox(line)
         draw.text((left, top + (step - box[3] - box[1]) / 2), line, font=font, fill=color)
 
-def _portrait_for_beat(post, idx):
-    # Map 42+ deities/forms (ปาง) to bespoke deity portrait files when available,
-    # and gracefully fall back to authentic sacred emblems in assets/brand/png/.
+def _fetch_wallpaper_url_to_path(url: str, cache_dir: Path) -> Path | None:
+    """Download a high-res full-bleed 9:16 deity wallpaper from likhitfa.online/ninejoe.online with local caching."""
+    import hashlib
+    try:
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        fname = hashlib.sha1(url.encode("utf-8")).hexdigest()[:16] + Path(url).suffix.lower()
+        target = cache_dir / fname
+        if target.is_file() and target.stat().st_size > 20_000:
+            return target
+        r = requests.get(url, headers={"User-Agent": "Mozilla/5.0"}, timeout=15)
+        if r.ok and len(r.content) > 20_000:
+            target.write_bytes(r.content)
+            return target
+    except Exception as exc:
+        logger.warning("Wallpaper fetch failed (%s): %s", url, exc)
+    return None
+
+
+def _portrait_for_beat(post, idx, work_dir: Path | None = None):
+    """Return a TRUE FULL-BLEED 9:16 deity artwork path (preferring live ninejoe.online wallpapers
+    so every episode & beat is unique, with 14 bundled local full-bleed portraits as instant fallback)."""
+    import hashlib
     names = {
         'ganesha': ('พิฆเนศ', 'พิฆเณศ', 'คเณศ', 'คณปติ', 'ดั๊กดูเศรษฐ์', 'ganesha'),
         'lakshmi': ('ลักษมี', 'คชลักษมี', 'lakshmi'),
         'wessuwan': ('เวสสุวรรณ', 'เวสสุวัณ', 'ปู่เวส', 'เวสสุวรรณ์', 'จาตุมหาราช'),
-        'guanyin': ('กวนอิม', 'กวนซืออิม', 'guanyin'),
+        'guanyin': ('กวนอิม', 'กวนซืออิม', 'โพธิสัตว์', 'guanyin'),
         'rahu': ('ราหู', 'rahu'),
         'naga': ('พญานาค', 'นาคราช', 'ศรีสุทโธ', 'ศรีปทุมมา', 'อนันตนาค', 'มุจลินท์', 'เพชรภัทร'),
         'brahma': ('พระพรหม', 'ท้าวมหาพรหม'),
         'shiva': ('พระศิวะ', 'พระอิศวร', 'นาฏราช'),
-        'vishnu': ('พระนารายณ์', 'พระวิษณุ', 'บรรทมสินธุ์'),
-        'uma': ('อุมาเทวี', 'พระแม่อุมา', 'ทุรคา'),
-        'kali': ('พระแม่กาลี',),
+        'vishnu': ('พระนารายณ์', 'พระวิษณุ', 'บรรทมสินธุ์', 'กฤษณะ', 'พระราม'),
+        'uma': ('อุมาเทวี', 'พระแม่อุมา', 'ปารวตี'),
+        'durga': ('ทุรคา', 'พระแม่กาลี', 'กาลี'),
         'saraswati': ('สุรัสวดี',),
-        'garuda': ('พญาครุฑ',),
-        'caishen': ('ไฉ่ซิงเอี๊ยะ', 'กวนอู', 'แชกงหมิว'),
-        'buddha': ('สังกัจจายน์', 'สีวลี', 'หลวงปู่ทวด', 'ชินราช', 'แก้วมรกต', 'ไภษัชยคุรุ', 'ปิยมหาราช', 'รัชกาลที่5', 'จตุคาม', 'สยามเทวา', 'พระแม่ธรณี'),
-    }
-    emblem_fallbacks = {
-        'naga': 'dream-snake.png',
-        'caishen': 'coins.png',
-        'rahu': 'moon.png',
-        'brahma': 'zodiac-wheel.png',
-        'shiva': 'crystal-ball.png',
-        'vishnu': 'sun.png',
-        'buddha': 'lotus.png',
+        'hanuman': ('หนุมาน', 'พญาวานร'),
+        'nezha': ('นาจา', 'จตุคาม'),
+        'wukong': ('ซุนหงอคง', 'ไฉ่ซิงเอี๊ยะ', 'แชกงหมิว', 'กวนอู'),
+        'murugan': ('ขันทกุมาร', 'มุรุกัน'),
+        'sun': ('พระอาทิตย์', 'สุริยะ', 'พญาครุฑ'),
+        'chinnarat': ('ชินราช', 'พระแก้วมรกต', 'แก้วมรกต', 'พระสยาม'),
+        'luangpothuad': ('หลวงปู่ทวด',),
+        'sothorn': ('โสธร', 'พระสังกัจจายน์', 'พระสีวลี'),
+        'bhaisajya': ('ไภษัชยคุรุ',),
+        'doikham': ('ดอยคำ', 'ทันใจ', 'ปิยมหาราช', 'รัชกาลที่5'),
+        'tiger-shrine': ('เจ้าพ่อเสือ',),
     }
     def find(text):
         return [key for key, aliases in names.items() if any(a in text.lower() for a in aliases)]
     def scene(b):
         return f'{b.tag} {b.headline} {b.bullet} {b.spoken_script}'
     hits = find(scene(post.beats[idx])) or find(f'{post.title} {post.category}') or find(' '.join(map(scene, post.beats)))
-    if not hits:
-        if any(k in f'{post.category} {post.title}' for k in ('องค์เทพ', 'บูชาเทพ', 'บทสวด', 'คาถา')):
-            lotus = _assets_dir() / 'brand' / 'png' / 'lotus.png'
-            logger.warning("Unidentified deity for '%s'; falling back to sacred emblem", post.title)
-            return lotus if lotus.is_file() else None
-        return None
-    key = hits[idx % len(hits)]
-    path = _assets_dir() / 'brand' / 'deities' / f'{key}.png'
-    if path.is_file():
-        return path
-    fallback_name = emblem_fallbacks.get(key, 'lotus.png')
-    fallback_path = _assets_dir() / 'brand' / 'png' / fallback_name
-    logger.warning("Missing deity portrait %s; falling back to sacred emblem %s", path.name, fallback_name)
-    return fallback_path if fallback_path.is_file() else None
+    deities_dir = _assets_dir() / 'brand' / 'deities'
+    # Try live unique 9:16 wallpaper from user's own ninejoe.online library first (unless dry-run unit test w/o work_dir)!
+    catalog_path = _assets_dir() / 'brand' / 'wallpaper_catalog.json'
+    if work_dir is not None and catalog_path.is_file():
+        try:
+            catalog = json.loads(catalog_path.read_text(encoding='utf-8'))
+            cat_key = hits[idx % len(hits)] if hits else None
+            # For general horoscope/non-deity posts, rotate across user's serene deity/cosmic collections too!
+            if not cat_key or cat_key not in catalog:
+                if not hits:
+                    pool_keys = [k for k in ('ganesha', 'lakshmi', 'guanyin', 'shiva', 'saraswati', 'sun') if k in catalog]
+                    if pool_keys:
+                        cat_key = pool_keys[(idx + int(hashlib.sha256(post.title.encode()).hexdigest()[:4], 16)) % len(pool_keys)]
+            if cat_key and catalog.get(cat_key):
+                urls = catalog[cat_key]
+                seed = int(hashlib.sha256(f"{post.title}|{datetime.now(ZoneInfo('Asia/Bangkok')).date()}|{idx}".encode()).hexdigest()[:8], 16)
+                chosen_url = urls[seed % len(urls)]
+                fetched = _fetch_wallpaper_url_to_path(chosen_url, work_dir / "wallpapers")
+                if fetched is not None:
+                    return fetched
+        except Exception as exc:
+            logger.warning("Wallpaper catalog lookup skipped: %s", exc)
+    # Local full-bleed high-res portrait fallback (14 bundled portraits in assets/brand/deities/)
+    local_map = {
+        'ganesha': ['ganesha.png'],
+        'lakshmi': ['lakshmi.png'],
+        'naga': ['naga.png'],
+        'brahma': ['brahma.jpg'],
+        'wessuwan': ['vesuwan_shrine.jpg', 'wessuwan.png'],
+        'guanyin': ['guanyin.png'],
+        'rahu': ['rahu.png'],
+        'chinnarat': ['chinnarat.jpg'],
+        'luangpothuad': ['luangpothuad.jpg'],
+        'sothorn': ['sothorn.jpg'],
+        'bhaisajya': ['bhaisajya.jpg'],
+        'doikham': ['doikham.jpg'],
+        'tiger-shrine': ['tiger-shrine.jpg'],
+        'shiva': ['brahma.jpg', 'ganesha.png'],
+        'vishnu': ['chinnarat.jpg', 'lakshmi.png'],
+        'uma': ['lakshmi.png'],
+        'durga': ['lakshmi.png'],
+        'saraswati': ['lakshmi.png'],
+        'hanuman': ['vesuwan_shrine.jpg'],
+        'nezha': ['vesuwan_shrine.jpg'],
+        'wukong': ['tiger-shrine.jpg'],
+        'murugan': ['ganesha.png'],
+        'sun': ['chinnarat.jpg'],
+    }
+    if hits:
+        key = hits[idx % len(hits)]
+        for fname in local_map.get(key, []):
+            p = deities_dir / fname
+            if p.is_file():
+                return p
+    # Even for unidentified deity posts, always show a real full-bleed sacred portrait (never flat vector!)
+    if any(k in f'{post.category} {post.title}' for k in ('องค์เทพ', 'บูชาเทพ', 'บทสวด', 'คาถา')):
+        for fname in ('chinnarat.jpg', 'brahma.jpg', 'ganesha.png'):
+            p = deities_dir / fname
+            if p.is_file():
+                return p
+    return None
 
 
 _LIKHITFA_THEMES = (
@@ -1057,7 +1123,7 @@ def _draw_celestial_backdrop(w: int, h: int, variant: int, edge: str = '#101827'
     return base, sky, cx
 
 
-def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
+def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = None):
     from PIL import Image, ImageDraw, ImageFilter, ImageOps
     import hashlib, math
     beat = post.beats[idx]
@@ -1073,8 +1139,8 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
         bullet = ''
     def label(*args):
         _editorial_lines(base, args[0], font, *args[1:])
-    portrait = _portrait_for_beat(post, idx)
-    is_deity_portrait = bool(portrait and portrait.parent.name == 'deities')
+    portrait = _portrait_for_beat(post, idx, work_dir=work_dir)
+    is_deity_portrait = bool(portrait and (portrait.parent.name in ('deities', 'wallpapers')))
     is_emblem = bool(portrait and not is_deity_portrait)
     cx = [500, 690, 325][variant]
     if is_deity_portrait and portrait:
@@ -1236,7 +1302,7 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
     assert proc.stdin is not None
     try:
         for idx, spec in enumerate(beat_specs):
-            for pixels in _motion_scene(post, idx, fonts_dir, spec['env'], fps, w, h):
+            for pixels in _motion_scene(post, idx, fonts_dir, spec['env'], fps, w, h, work_dir=work_dir):
                 proc.stdin.write(pixels)
         proc.stdin.close()
     finally:
