@@ -889,6 +889,109 @@ def _blend_band(dst: np.ndarray, layer_rgb: np.ndarray, layer_a: np.ndarray, y0:
     dst[dst_y0:dst_y1] = ((d_slice * inv + l_slice * a) >> 8).astype(np.uint8)
 
 
+
+
+def _editorial_lines(canvas, text, font_path, x, y, width, height, size, color, center=False):
+    from PIL import ImageDraw, ImageFont
+    import unicodedata
+    draw = ImageDraw.Draw(canvas)
+    text = ' '.join((text or '').split())
+    for px in range(size, 23, -2):
+        font = ImageFont.truetype(str(font_path), px)
+        # Prefer complete phrases before splitting an unspaced Thai line.
+        if px > (40 if size >= 60 else 34) and any(font.getlength(word) > width - 10 for word in text.split()):
+            continue
+        lines, part = [], ''
+        for char in text:
+            if font.getlength(part + char) > width - 10 and not unicodedata.category(char).startswith('M'):
+                cut = part.rfind(' ')
+                if cut < len(part) * .55:
+                    cut = len(part)
+                lines.append(part[:cut].strip())
+                part = part[cut:].strip()
+            part += char
+        lines.append(part.strip())
+        step = int(px * 1.48)
+        if len(lines) > 1 and len(lines[-1]) < 5 and px > 36:
+            continue
+        if step * len(lines) <= height:
+            break
+    cap = max(1, height // step)
+    if len(lines) > cap:
+        lines = lines[:cap]
+        lines[-1] = lines[-1][:-3] + '…'
+    for j, line in enumerate(lines):
+        left = x + (width - font.getlength(line)) / 2 if center else x
+        top = y + (height - step * len(lines)) / 2 + j * step
+        box = font.getbbox(line)
+        draw.text((left, top + (step - box[3] - box[1]) / 2), line, font=font, fill=color)
+
+def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
+    from PIL import Image, ImageDraw, ImageOps
+    import math, unicodedata
+    beat = post.beats[idx]
+    font = fonts_dir / 'Kanit-Bold.ttf'
+    variant = (sum(map(ord, post.title)) + idx) % 3
+    n = len(env)
+    title = beat.headline or post.title
+    bullet = (beat.bullet or '').strip()
+    if bullet == title.strip():
+        bullet = ''
+    def label(*args):
+        _editorial_lines(base, args[0], font, *args[1:])
+    ink, accent, edge = '#fff8e2', '#ffda90', '#101827'
+    sky = ['#633348','#183450','#154344'][variant]
+    base = ImageOps.colorize(Image.linear_gradient('L').resize((1080,1920)), edge, edge, mid=sky)
+    d = ImageDraw.Draw(base)
+    cx = [500, 700, 325][variant]
+    for r in range(350, 0, -2):
+        a = (1-r/350)**2
+        rgb = tuple(int(start+(end-start)*a) for start,end in zip(Image.new('RGB',(1,1),sky).getpixel((0,0)),(255,174,74)))
+        d.ellipse((cx-r,910-r,cx+r,910+r),fill=rgb)
+    for k, col in enumerate(['#34263d','#1b2034',edge]):
+        ridge = [(x, int(1000+k*82+49*math.sin(x/124+k+variant)+18*math.sin(x/49))) for x in range(0,1090,6)]
+        d.polygon(ridge+[(1080,1920),(0,1920)],fill=col)
+    for x in (90, 915):
+        for tier in range(4):
+            width = 48+tier*24
+            y = 975+tier*39
+            d.polygon([(x-width,y),(x,y-79),(x+width,y)],fill=edge)
+        d.polygon([(x-10,935),(x,782),(x+10,935)],fill=edge)
+    d.rounded_rectangle((cx-55,1000,cx+55,1190),14,fill='#e39851')
+    d.ellipse((cx-55,989,cx+55,1016),fill=accent)
+    d.line((cx,1000,cx,965),fill=edge,width=6)
+    label('ลิขิตฟ้า',100,170,800,70,38,accent,True)
+    label(title,94,260,812,320,92,ink,True)
+    label(bullet,106,588,788,150,44,accent,True)
+    chunks = _split_subtitle_chunks(beat.spoken_script) or ['']
+    weights = [max(1, len(c)) for c in chunks]
+    ends = np.cumsum(weights) * n / sum(weights)
+    last = -1
+    for frame in range(n):
+        t = frame / fps
+        part = min(len(chunks)-1, int(np.searchsorted(ends, frame, side='right')))
+        if part != last:
+            layer = base.copy()
+            _editorial_lines(layer, chunks[part], font, 96, 1290, 804, 222, 48, ink, True)
+            last = part
+        out = layer.copy()
+        pen = ImageDraw.Draw(out)
+        dx = int(9*math.sin(t*5)+4*math.sin(t*13))
+        pen.polygon([(cx-27,938),(cx+dx,825+dx),(cx+27,938)],fill='#ffba39')
+        pen.ellipse((cx-27,910,cx+27,976),fill='#ffbd43')
+        pen.ellipse((cx-15,897+dx,cx+16,966),fill='#fff8ce')
+        for k in range(32):
+            x = (k*173+int(15*math.sin(k+t)))%1080
+            y = 1200-(k*73+int(t*30))%430
+            pen.ellipse((x,y,x+3,y+3),fill=accent)
+        pen.rectangle((100, 1550, 100 + int(794 * (idx + (frame+1)/n) / len(post.beats)), 1555), fill=accent)
+        if (w, h) != out.size:
+            wide = Image.new('RGB', (w,h), edge)
+            small = ImageOps.contain(out, (w,h))
+            wide.paste(small, ((w-small.width)//2, (h-small.height)//2))
+            out = wide
+        yield out.tobytes()
+
 def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path, output_path: Path, slot_time: str | None = None) -> tuple[Path, float]:
     w, h, fps, fade_frames = 1080, 1920, 30, 9
     pal = resolve_likhitfa_palette(slot_time)
@@ -913,147 +1016,7 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
         pad_wav = work_dir / f"beat_aligned_{idx:02d}.wav"
         subprocess.run(["ffmpeg", "-y", "-v", "error", "-i", str(wav), "-af", f"apad=whole_dur={n_f / fps:.4f}", "-ar", "44100", "-ac", "2", str(pad_wav)], check=True)
         aligned_wavs.append(pad_wav)
-
-        # Pick hero/deity BEFORE background so ANY deity post uses the FULL-BLEED deity painting as its background!
-        hero_query = f"{beat.tag or ''} {beat.headline or ''} {beat.bullet or ''} {post.title or ''} {post.category or ''}"
-        hero_file = _pick_hero_for_text(hero_query, idx)
-        is_deity_bg = hero_file in DEITY_FILES
-        deity_full = _load_deity_full_bg(hero_file, int(w * 1.06), int(h * 1.06)) if is_deity_bg else None
-        bg_oversized = (deity_full if deity_full is not None else _load_celestial_bg(idx, int(w * 1.06), int(h * 1.06), preferred_bg=str(pal["bg_file"]))).convert("RGB")
-
-        # Build crisp transparent infographic overlay
-        # Keep prayer scenes steady; alternate the reading and medallion views for other stories.
-        layout = "sacred_halo"
-        if not is_post_chant and not is_beat_chant:
-            layouts = ("sunrise_arch", "asymmetric_right", "lucky_ticket", "sacred_halo")
-            variant = sum(map(ord, post.title)) % len(layouts)
-            layout = layouts[(variant + idx // 2) % len(layouts)]
-            if len(beat.headline or post.title) > 36 and layout == "asymmetric_right":
-                layout = "sunrise_arch"
-        overlay = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-        top_title = _clean_text(beat.tag) or _clean_text(post.category)
-        hero = _load_png(hero_file)
-        tone = "coral" if any(k in f"{beat.headline} {beat.bullet} {beat.tag}" for k in _CAUTION_WORDS) else str(pal["tone"])
-        head_fill = (251, 113, 133, 255) if tone == "coral" else pal["head_fill"]  # type: ignore[assignment]
-        sub_lbl = _medallion_sub_label(beat.headline, beat.tag, post.category)
-        date_lbl = f"ลิขิตฟ้า • {pal['label']} • {today_str} ({idx + 1}/{len(post.beats)})"
-
-        if is_deity_bg and deity_full is not None:
-            # FULL-BLEED DEITY BACKGROUND MODE: Keep center sacred deity completely unobstructed!
-            _draw_blue_pill(overlay, w // 2, 128, top_title, font_bold, font_size=38, max_width=860, pad_x=44, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 184), date_lbl, f_date, fill=(254, 243, 199, 240), stroke_width=5)
-            # Soft golden mantra/headline perched cleanly in lower third beneath the deity!
-            hy = 1045
-            for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
-                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 8, 18, 255), stroke_width=9)  # type: ignore[arg-type]
-                hy += 76
-            if beat.bullet:
-                _draw_blue_pill(overlay, w // 2, max(hy + 42, 1215), beat.bullet, font_bold, font_size=29, max_width=900, pad_x=36, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        elif layout == "sunrise_arch":
-            # 06:00 Layout: Cathedral Glowing Arch Panel + Medallion on Arch Apex + 3 Lucky Color Swatches!
-            od = ImageDraw.Draw(overlay)
-            ax0, ay0, ax1, ay1 = 96, 420, w - 96, 1230
-            od.rounded_rectangle([ax0, ay0, ax1, ay1], radius=440, fill=pal["glass_bg"], outline=pal["glass_border"], width=4)  # type: ignore[arg-type]
-            _draw_blue_pill(overlay, w // 2, 135, top_title, font_bold, font_size=38, max_width=800, pad_x=42, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            _draw_medallion(overlay, w // 2, 415, 165, hero, tone=tone)
-            od = ImageDraw.Draw(overlay)
-            _draw_outlined_text(od, ((w - f_date.getlength(date_lbl)) / 2, 195), date_lbl, f_date, fill=(254, 243, 199, 235), stroke_width=5)
-            hy = 635
-            for hl in _wrap_text(beat.headline or post.title, f_head, 760, max_lines=2):
-                _draw_outlined_text(od, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
-                hy += 76
-            # 3 Lucky Color Swatch Dots row!
-            sw_y = hy + 34
-            for si, scol in enumerate(((250, 204, 21, 255), (56, 189, 248, 255), (244, 114, 182, 255))):
-                scx = w // 2 + (si - 1) * 90
-                od.ellipse([scx - 28, sw_y - 28, scx + 28, sw_y + 28], fill=scol, outline=(255, 255, 255, 255), width=4)
-            if beat.bullet:
-                _draw_blue_pill(overlay, w // 2, sw_y + 92, beat.bullet, font_bold, font_size=29, max_width=760, pad_x=34, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        elif layout == "asymmetric_right":
-            # 11:30 Layout: Magazine Asymmetric — Headline & Pills LEFT, Medallion Spotlight RIGHT!
-            _draw_blue_pill(overlay, 330, 145, top_title, font_bold, font_size=36, max_width=540, pad_x=36, pad_y=14, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            _draw_outlined_text(d, (68, 202), date_lbl, f_date, fill=(226, 232, 240, 235), stroke_width=5)
-            # Orbital ring + medallion pushed to RIGHT side
-            mcx, mcy = 815, 560
-            d.ellipse([mcx - 225, mcy - 225, mcx + 225, mcy + 225], outline=(110, 231, 183, 130), width=3)
-            _draw_medallion(overlay, mcx, mcy, 175, hero, tone=tone)
-            _draw_blue_pill(overlay, mcx, 770, sub_lbl, font_bold, font_size=26, max_width=360, pad_x=28, pad_y=10, border_w=2, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            hy = 370
-            for hl in _wrap_text(beat.headline or post.title, f_head, 540, max_lines=3):
-                _draw_outlined_text(d, (68, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
-                hy += 76
-            if beat.bullet:
-                _draw_blue_pill(overlay, 345, max(hy + 70, 960), beat.bullet, font_bold, font_size=28, max_width=560, pad_x=30, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        elif layout == "lucky_ticket":
-            # 15:00 Layout: Double-Ring Mystic Orb + Horizontal Ticket Card Frame!
-            _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 188), date_lbl, f_date, fill=(253, 230, 138, 240), stroke_width=5)
-            d.ellipse([w // 2 - 220, 260, w // 2 + 220, 700], outline=(253, 164, 175, 160), width=4)
-            _draw_medallion(overlay, w // 2, 480, 172, hero, tone=tone)
-            # Horizontal framed Lucky Ticket Panel below orb
-            tk = Image.new("RGBA", (w, h), (0, 0, 0, 0))
-            td = ImageDraw.Draw(tk)
-            td.rounded_rectangle([72, 715, w - 72, 1085], radius=34, fill=pal["glass_bg"], outline=(253, 230, 138, 235), width=5)  # type: ignore[arg-type]
-            td.rounded_rectangle([88, 731, w - 88, 1069], radius=24, outline=(253, 164, 175, 150), width=2)
-            overlay = Image.alpha_composite(overlay, tk)
-            d = ImageDraw.Draw(overlay)
-            hy = 768
-            for hl in _wrap_text(beat.headline or post.title, f_head, 840, max_lines=2):
-                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=8)  # type: ignore[arg-type]
-                hy += 76
-            if beat.bullet:
-                _draw_blue_pill(overlay, w // 2, max(hy + 44, 985), beat.bullet, font_bold, font_size=29, max_width=820, pad_x=34, pad_y=12, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        else:
-            # 21:00 Layout: Sacred Halo Rings Centerpiece (deity blessing sanctuary!)
-            _draw_blue_pill(overlay, w // 2, 130, top_title, font_bold, font_size=40, max_width=860, pad_x=48, pad_y=16, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            _draw_outlined_text(d, ((w - f_date.getlength(date_lbl)) / 2, 186), date_lbl, f_date, fill=(254, 243, 199, 235), stroke_width=5)
-            # Concentric sacred lotus halo rings behind deity medallion
-            for rr, aa in ((265, 95), (235, 145)):
-                d.ellipse([w // 2 - rr, 520 - rr, w // 2 + rr, 520 + rr], outline=(253, 224, 71, aa), width=3)
-            _draw_medallion(overlay, w // 2, 520, 205, hero, tone=tone)
-            _draw_blue_pill(overlay, w // 2, 735, sub_lbl, font_bold, font_size=32, max_width=540, pad_x=38, pad_y=11, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-            d = ImageDraw.Draw(overlay)
-            hy = 815
-            for hl in _wrap_text(beat.headline or post.title, f_head, 920, max_lines=2):
-                _draw_outlined_text(d, ((w - f_head.getlength(hl)) / 2, hy), hl, f_head, fill=head_fill, stroke_fill=(6, 10, 20, 255), stroke_width=9)  # type: ignore[arg-type]
-                hy += 78
-            if beat.bullet:
-                _draw_blue_pill(overlay, w // 2, max(hy + 44, 1015), beat.bullet, font_bold, font_size=30, max_width=920, pad_x=40, pad_y=13, border_w=3, pill_top=p_top, pill_bot=p_bot, glow_color=p_glow)  # type: ignore[arg-type]
-
-        ov_arr = np.asarray(overlay, dtype=np.uint8)
-        ov_nz = np.where(ov_arr[:, :, 3].any(axis=1))[0]
-        ov_y0, ov_y1 = (int(ov_nz[0]), int(ov_nz[-1]) + 1) if ov_nz.size else (0, 0)
-
-        # Pre-render 1 or 2 burned-in subtitle overlays for mid-beat narration sync
-        chunks = _split_subtitle_chunks(beat.spoken_script) or [""]
-        # Estimate reading time from visible Thai characters, excluding the silent tail.
-        import unicodedata
-        weights = [max(4, sum(1 for c in part if not c.isspace() and not unicodedata.combining(c))) for part in chunks]
-        ends = np.cumsum(weights) * (max(1, round(dur * fps)) / sum(weights))
-        sub_specs = []
-        for ch in chunks:
-            s_arr = np.asarray(_render_subtitle_overlay(ch, f_sub, w, h), dtype=np.uint8)
-            s_nz = np.where(s_arr[:, :, 3].any(axis=1))[0]
-            s_y0, s_y1 = (int(s_nz[0]), int(s_nz[-1]) + 1) if s_nz.size else (0, 0)
-            sub_specs.append((s_arr[:, :, :3].astype(np.uint16), ((s_arr[:, :, 3:4].astype(np.uint16) * 256) // 255), s_y0, s_y1))
-
-        beat_specs.append({
-            "n_f": len(env), "ends": ends,
-            "bg": bg_oversized,
-            "ov_rgb": ov_arr[:, :, :3].astype(np.uint16),
-            "ov_a": (ov_arr[:, :, 3:4].astype(np.uint16) * 256) // 255,
-            "ov_band": (ov_y0, ov_y1),
-            "sub_specs": sub_specs,
-        })
+        beat_specs.append({'env': env})
 
     concat_txt = work_dir / "concat.txt"
     concat_txt.write_text("\n".join(f"file '{p.resolve()}'" for p in aligned_wavs), encoding="utf-8")
@@ -1091,44 +1054,9 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
     proc = subprocess.Popen(cmd, stdin=subprocess.PIPE)
     assert proc.stdin is not None
     try:
-        global_idx = 0
-        prev_tail_frame: np.ndarray | None = None
-        for spec in beat_specs:
-            n_f = int(spec["n_f"])
-            bg_ov: Image.Image = spec["bg"]  # type: ignore[assignment]
-            ov_rgb: np.ndarray = spec["ov_rgb"]  # type: ignore[assignment]
-            ov_a: np.ndarray = spec["ov_a"]  # type: ignore[assignment]
-            ov_y0, ov_y1 = spec["ov_band"]  # type: ignore[misc]
-            sub_specs = spec["sub_specs"]  # type: ignore[assignment]
-
-            last_frame = None
-            for lf in range(n_f):
-                prog = lf / max(1, n_f - 1)
-                cur = _kb_crop(bg_ov, prog, w, h)
-                _paint_twinkling_stars(cur, global_idx)
-
-                if lf < 12:
-                    t = 1.0 - (1.0 - (lf + 1) / 12.0) ** 3
-                    dy = int(round(26 * (1.0 - t)))
-                    fade_u16 = int(round(256 * t))
-                else:
-                    dy = int(round(5 * math.sin(global_idx * 0.08)))
-                    fade_u16 = 256
-
-                _blend_band(cur, ov_rgb, ov_a, ov_y0, ov_y1, dy=dy, fade_u16=fade_u16)
-
-                sub_idx = min(len(sub_specs) - 1, int(np.searchsorted(spec["ends"], lf, side="right")))
-                s_rgb, s_a, s_y0, s_y1 = sub_specs[sub_idx]
-                _blend_band(cur, s_rgb, s_a, s_y0, s_y1)
-
-                if prev_tail_frame is not None and lf < fade_frames:
-                    cf = int(round(256 * (lf + 1) / float(fade_frames)))
-                    cur = ((prev_tail_frame.astype(np.uint16) * (256 - cf) + cur.astype(np.uint16) * cf) >> 8).astype(np.uint8)
-
-                proc.stdin.write(cur.tobytes())
-                last_frame = cur
-                global_idx += 1
-            prev_tail_frame = last_frame
+        for idx, spec in enumerate(beat_specs):
+            for pixels in _motion_scene(post, idx, fonts_dir, spec['env'], fps, w, h):
+                proc.stdin.write(pixels)
         proc.stdin.close()
     finally:
         if proc.wait() != 0:
