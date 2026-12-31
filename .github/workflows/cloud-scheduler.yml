@@ -28,12 +28,10 @@ jobs:
           import datetime, json, os, subprocess, sys, time
           repo = os.environ["REPO"]
           now = datetime.datetime.now(datetime.timezone.utc)
-          # 06:00, 08:00, 11:30, 15:00, 18:30, 21:00 Bangkok (UTC+7)
+          # Bangkok ICT 08:00, 11:30, 18:30, 21:00
           slots = [
-              (23, 0, "reel", "06:00"),
               (1, 0, "photo-post", "08:00"),
               (4, 30, "reel", "11:30"),
-              (8, 0, "reel", "15:00"),
               (11, 30, "photo-post", "18:30"),
               (14, 0, "reel", "21:00"),
           ]
