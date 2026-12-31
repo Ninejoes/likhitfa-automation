@@ -68,6 +68,7 @@ def process_pending_comments(*, replied_path: Path | None = None, dry_run: bool 
         raise RuntimeError(f"FB comments fetch failed ({r.status_code}): {r.text[:250]}")
 
     sent = 0
+    dirty = False
     for post in r.json().get("data", []):
         for c in (post.get("comments") or {}).get("data", []):
             cid = str(c.get("id") or "")
@@ -78,6 +79,7 @@ def process_pending_comments(*, replied_path: Path | None = None, dry_run: bool 
             sub_replies = ((c.get("comments") or {}).get("data") or [])
             if any(str((sr.get("from") or {}).get("id") or "") == page_id for sr in sub_replies):
                 replied[cid] = {"status": "already_replied_in_thread"}
+                dirty = True
                 continue
             reply = _generate_reply(msg, api_key)
             if not dry_run:
@@ -91,12 +93,13 @@ def process_pending_comments(*, replied_path: Path | None = None, dry_run: bool 
                 if sent < 4:
                     time.sleep(1.5)
             replied[cid] = {"reply": reply, "at": datetime.now(ZoneInfo("Asia/Bangkok")).isoformat()}
+            dirty = True
             sent += 1
             if sent >= 5:
                 break
         if sent >= 5:
             break
 
-    if not dry_run and sent:
+    if not dry_run and dirty:
         save_replied_comments(replied, replied_path)
     return {"status": "ok", "replied": sent}

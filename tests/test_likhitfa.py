@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from engine.content_writer import LIKHITFA_EPISODES, clean_cut, select_next_likhitfa_post
-from engine.media_renderer import _medallion_tone, _pick_hero_for_text, _wrap_text
+from engine.content_writer import LIKHITFA_EPISODES, LikhitfaBeat, LikhitfaPost, clean_cut, select_next_likhitfa_post
+from engine.media_renderer import _medallion_tone, _motion_scene, _pick_hero_for_text, _portrait_for_beat, _wrap_text
 from engine.pipeline import run_publish_pipeline
 
 
@@ -12,6 +12,50 @@ class LikhitfaTests(unittest.TestCase):
         self.assertEqual(_pick_hero_for_text("ฝันเห็นงู/พญานาค ลางดี", 1), "dream-snake.png")
         self.assertEqual(_medallion_tone("เสี่ยงโชคอย่างมีสติ", 0), "gold")
         self.assertEqual(_medallion_tone("ระวังคำพูดและคนใกล้ตัว", 0), "coral")
+
+    def test_portrait_for_beat_never_crashes_for_all_deities(self) -> None:
+        deity_titles = [
+            "บูชาพระพิฆเนศ", "บูชาพระแม่ลักษมี", "บูชาท้าวเวสสุวรรณ", "บูชาเจ้าแม่กวนอิม",
+            "บูชาพระราหู", "บูชาพญานาคราช", "บูชาพระพรหม", "บูชาพระศิวะ",
+            "บูชาพระนารายณ์", "บูชาพระแม่อุมาเทวี", "บูชาพระแม่กาลี", "บูชาพระแม่สุรัสวดี",
+            "บูชาพญาครุฑ", "บูชาเทพที่ไม่รู้จักชื่อ",
+        ]
+        fonts_dir = Path("assets/fonts")
+        for title in deity_titles:
+            post = LikhitfaPost(
+                title=title,
+                category=f"บทสวด & คำอวยพรองค์เทพ ({title})",
+                summary="สรุป",
+                bullets=["a", "b", "c"],
+                caption="cap",
+                hashtags=["#ลิขิตฟ้า"],
+                beats=[
+                    LikhitfaBeat("hook", "บูชา", title, "ตั้งจิตอธิษฐาน", "นะโม ตัสสะ ภะคะวะโต"),
+                    LikhitfaBeat("focus", "คาถา", "สวดจบที่หนึ่ง", "ใจสงบ", "สวดช้าๆ ชัดถ้อยชัดคำ"),
+                    LikhitfaBeat("boost", "รับพร", "เสริมสิริมงคล", "สมหวัง", "ขอบารมีคุ้มครอง"),
+                    LikhitfaBeat("cta", "สาธุ", "ก่อนพักผ่อน", "นึกถึงสิ่งดี", "ขอให้คืนนี้ใจสงบ"),
+                ],
+            )
+            p = _portrait_for_beat(post, 0)
+            self.assertIsNotNone(p, f"Expected portrait/emblem for {title}")
+            self.assertTrue(p.is_file(), f"Missing file for {title}: {p}")
+            # Render 1 actual frame to confirm zero runtime errors
+            frame_bytes = next(_motion_scene(post, 0, fonts_dir, [0.5], 30, 1080, 1920))
+            self.assertEqual(len(frame_bytes), 1080 * 1920 * 3)
+
+    def test_motion_scene_renders_celestial_non_deity(self) -> None:
+        post = select_next_likhitfa_post(posted_titles=[])
+        post_plain = LikhitfaPost(
+            title="สีเสื้อมงคลประจำวัน",
+            category="ดวงประจำวัน",
+            summary="สรุป",
+            bullets=["a", "b", "c"],
+            caption="cap",
+            hashtags=["#ลิขิตฟ้า"],
+            beats=post.beats,
+        )
+        frame_bytes = next(_motion_scene(post_plain, 0, Path("assets/fonts"), [0.5], 30, 1080, 1920))
+        self.assertEqual(len(frame_bytes), 1080 * 1920 * 3)
 
     def test_wrap_text_keeps_leading_thai_vowels(self) -> None:
         from PIL import ImageFont

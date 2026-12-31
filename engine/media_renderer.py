@@ -942,6 +942,9 @@ def _portrait_for_beat(post, idx):
         'saraswati': ('สุรัสวดี',),
         'garuda': ('พญาครุฑ',),
     }
+    emblem_fallbacks = {
+        'naga': 'dream-snake.png',
+    }
     def find(text):
         return [key for key, aliases in names.items() if any(a in text.lower() for a in aliases)]
     def scene(b):
@@ -949,17 +952,47 @@ def _portrait_for_beat(post, idx):
     hits = find(scene(post.beats[idx])) or find(f'{post.title} {post.category}') or find(' '.join(map(scene, post.beats)))
     if not hits:
         if 'องค์เทพ' in post.category or 'บูชาเทพ' in post.title:
-            raise ValueError('Unidentified deity: check title and portrait before publishing')
+            lotus = _assets_dir() / 'brand' / 'png' / 'lotus.png'
+            logger.warning("Unidentified deity for '%s'; falling back to sacred emblem", post.title)
+            return lotus if lotus.is_file() else None
         return None
-    path = _assets_dir() / 'brand' / 'deities' / (hits[idx % len(hits)] + '.png')
-    if not path.is_file():
-        raise FileNotFoundError(f'Missing deity portrait: {path.name}')
-    return path
+    key = hits[idx % len(hits)]
+    path = _assets_dir() / 'brand' / 'deities' / f'{key}.png'
+    if path.is_file():
+        return path
+    fallback_name = emblem_fallbacks.get(key, 'lotus.png')
+    fallback_path = _assets_dir() / 'brand' / 'png' / fallback_name
+    logger.warning("Missing deity portrait %s; falling back to sacred emblem %s", path.name, fallback_name)
+    return fallback_path if fallback_path.is_file() else None
+
+
+def _draw_celestial_backdrop(w: int, h: int, variant: int, edge: str = '#101827', halo_cx: int | None = None, halo_cy: int = 910) -> tuple[Image.Image, str, int]:
+    import math
+    sky = ['#633348', '#183450', '#154344'][variant]
+    base = ImageOps.colorize(Image.linear_gradient('L').resize((w, h)), edge, edge, mid=sky)
+    cx = [500, 700, 325][variant] if halo_cx is None else halo_cx
+    glow = Image.new('RGBA', (w, h), (0, 0, 0, 0))
+    gd = ImageDraw.Draw(glow)
+    for r in range(360, 0, -6):
+        a = int(115 * ((1 - r / 360) ** 2.6))
+        gd.ellipse((cx - r, halo_cy - r, cx + r, halo_cy + r), fill=(255, 184, 82, a))
+    base = Image.alpha_composite(base.convert('RGBA'), glow).convert('RGB')
+    d = ImageDraw.Draw(base)
+    for k, col in enumerate(['#34263d', '#1b2034', edge]):
+        ridge = [(x, int(1000 + k * 82 + 49 * math.sin(x / 124 + k + variant) + 18 * math.sin(x / 49))) for x in range(0, w + 10, 6)]
+        d.polygon(ridge + [(w, h), (0, h)], fill=col)
+    for x in (90, 915):
+        for tier in range(4):
+            width = 48 + tier * 24
+            y = 975 + tier * 39
+            d.polygon([(x - width, y), (x, y - 79), (x + width, y)], fill=edge)
+        d.polygon([(x - 10, 935), (x, 782), (x + 10, 935)], fill=edge)
+    return base, sky, cx
 
 
 def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
-    from PIL import Image, ImageDraw, ImageOps
-    import math, unicodedata
+    from PIL import Image, ImageDraw, ImageFilter, ImageOps
+    import math
     beat = post.beats[idx]
     font = fonts_dir / 'Kanit-Bold.ttf'
     variant = (sum(map(ord, post.title)) + idx) % 3
@@ -972,68 +1005,78 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
         _editorial_lines(base, args[0], font, *args[1:])
     ink, accent, edge = '#fff8e2', '#ffda90', '#101827'
     portrait = _portrait_for_beat(post, idx)
-    if portrait:
-        from PIL import ImageFilter
+    is_deity_portrait = bool(portrait and portrait.parent.name == 'deities')
+    is_emblem = bool(portrait and not is_deity_portrait)
+    cx = [500, 700, 325][variant]
+    if is_deity_portrait and portrait:
         with Image.open(portrait) as src:
             art = src.convert('RGBA')
-        backdrop = ImageOps.fit(art.convert('RGB'), (1080,1920)).filter(ImageFilter.GaussianBlur(60))
-        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, .17)
-        art = ImageOps.contain(art, (848,924), Image.Resampling.LANCZOS)
-        x, y = (1000-art.width)//2, 276+(924-art.height)//2
-        base.paste(art, (x,y), art)
-        label(title,84,108,832,160,58,ink,True)
-        label(bullet,96,1200,808,86,36,accent,True)
+        backdrop = ImageOps.fit(art.convert('RGB'), (1080, 1920)).filter(ImageFilter.GaussianBlur(60))
+        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, 0.20)
+        art = ImageOps.contain(art, (828, 900), Image.Resampling.LANCZOS)
+        x, y = (1000 - art.width) // 2, 286 + (900 - art.height) // 2
+        mask = Image.new('L', art.size, 0)
+        ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width, art.height), radius=28, fill=255)
+        base.paste(art, (x, y), mask)
+        ImageDraw.Draw(base).rounded_rectangle((x - 4, y - 4, x + art.width + 4, y + art.height + 4), radius=32, outline=accent, width=4)
+        label('ลิขิตฟ้า', 100, 76, 800, 46, 30, accent, True)
+        label(title, 84, 128, 832, 144, 58, ink, True)
+        label(bullet, 96, y + art.height + 24, 808, 72, 36, accent, True)
+    elif is_emblem and portrait:
+        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=500, halo_cy=815)
+        with Image.open(portrait) as src:
+            emblem = src.convert('RGBA')
+        mcx, mcy, mr = 500, 815, 250
+        glow = Image.new('RGBA', base.size, (0, 0, 0, 0))
+        gd = ImageDraw.Draw(glow)
+        for rad in range(mr + 100, mr - 10, -8):
+            alpha = int(52 * ((1.0 - max(0.0, (rad - mr)) / 100.0) ** 2))
+            gd.ellipse((mcx - rad, mcy - rad, mcx + rad, mcy + rad), fill=(255, 214, 122, alpha))
+        gd.ellipse((mcx - mr, mcy - mr, mcx + mr, mcy + mr), fill=(20, 29, 48, 225), outline=(255, 218, 144, 245), width=6)
+        gd.ellipse((mcx - mr + 16, mcy - mr + 16, mcx + mr - 16, mcy + mr - 16), outline=(255, 218, 144, 110), width=2)
+        base = Image.alpha_composite(base.convert('RGBA'), glow).convert('RGB')
+        emblem = ImageOps.contain(emblem, (int(mr * 1.48), int(mr * 1.48)), Image.Resampling.LANCZOS)
+        base.paste(emblem, (mcx - emblem.width // 2, mcy - emblem.height // 2), emblem)
+        label('ลิขิตฟ้า', 100, 108, 800, 56, 34, accent, True)
+        label(title, 86, 174, 828, 232, 68, ink, True)
+        label(bullet, 96, 1126, 808, 126, 38, accent, True)
     else:
-        sky = ['#633348','#183450','#154344'][variant]
-        base = ImageOps.colorize(Image.linear_gradient('L').resize((1080,1920)), edge, edge, mid=sky)
+        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge)
         d = ImageDraw.Draw(base)
-        cx = [500, 700, 325][variant]
-        for r in range(350, 0, -2):
-            a = (1-r/350)**2
-            rgb = tuple(int(start+(end-start)*a) for start,end in zip(Image.new('RGB',(1,1),sky).getpixel((0,0)),(255,174,74)))
-            d.ellipse((cx-r,910-r,cx+r,910+r),fill=rgb)
-        for k, col in enumerate(['#34263d','#1b2034',edge]):
-            ridge = [(x, int(1000+k*82+49*math.sin(x/124+k+variant)+18*math.sin(x/49))) for x in range(0,1090,6)]
-            d.polygon(ridge+[(1080,1920),(0,1920)],fill=col)
-        for x in (90, 915):
-            for tier in range(4):
-                width = 48+tier*24
-                y = 975+tier*39
-                d.polygon([(x-width,y),(x,y-79),(x+width,y)],fill=edge)
-            d.polygon([(x-10,935),(x,782),(x+10,935)],fill=edge)
-        d.rounded_rectangle((cx-55,1000,cx+55,1190),14,fill='#e39851')
-        d.ellipse((cx-55,989,cx+55,1016),fill=accent)
-        d.line((cx,1000,cx,965),fill=edge,width=6)
-        label('ลิขิตฟ้า',100,170,800,70,38,accent,True)
-        label(title,94,260,812,320,92,ink,True)
-        label(bullet,106,588,788,150,44,accent,True)
+        d.rounded_rectangle((cx - 55, 1000, cx + 55, 1190), 14, fill='#e39851')
+        d.ellipse((cx - 55, 989, cx + 55, 1016), fill=accent)
+        d.line((cx, 1000, cx, 965), fill=edge, width=6)
+        label('ลิขิตฟ้า', 100, 170, 800, 70, 38, accent, True)
+        label(title, 94, 260, 812, 320, 92, ink, True)
+        label(bullet, 106, 588, 788, 150, 44, accent, True)
     chunks = _split_subtitle_chunks(beat.spoken_script) or ['']
     weights = [max(1, len(c)) for c in chunks]
     ends = np.cumsum(weights) * n / sum(weights)
     last = -1
     for frame in range(n):
         t = frame / fps
-        part = min(len(chunks)-1, int(np.searchsorted(ends, frame, side='right')))
+        part = min(len(chunks) - 1, int(np.searchsorted(ends, frame, side='right')))
         if part != last:
             layer = base.copy()
-            _editorial_lines(layer, chunks[part], font, 96, 1290, 804, 222, 48, ink, True)
+            _editorial_lines(layer, chunks[part], font, 96, 1298, 804, 214, 48, ink, True)
             last = part
         out = layer.copy()
         pen = ImageDraw.Draw(out)
-        if not portrait:
-            dx = int(9*math.sin(t*5)+4*math.sin(t*13))
-            pen.polygon([(cx-27,938),(cx+dx,825+dx),(cx+27,938)],fill='#ffba39')
-            pen.ellipse((cx-27,910,cx+27,976),fill='#ffbd43')
-            pen.ellipse((cx-15,897+dx,cx+16,966),fill='#fff8ce')
-        for k in range(0 if portrait else 32):
-            x = (k*173+int(15*math.sin(k+t)))%1080
-            y = 1200-(k*73+int(t*30))%430
-            pen.ellipse((x,y,x+3,y+3),fill=accent)
-        pen.rectangle((100, 1550, 100 + int(794 * (idx + (frame+1)/n) / len(post.beats)), 1555), fill=accent)
+        if not is_deity_portrait and not is_emblem:
+            dx = int(9 * math.sin(t * 5) + 4 * math.sin(t * 13))
+            pen.polygon([(cx - 27, 938), (cx + dx, 825 + dx), (cx + 27, 938)], fill='#ffba39')
+            pen.ellipse((cx - 27, 910, cx + 27, 976), fill='#ffbd43')
+            pen.ellipse((cx - 15, 897 + dx, cx + 16, 966), fill='#fff8ce')
+        for k in range(0 if is_deity_portrait else 28):
+            x = (k * 173 + int(15 * math.sin(k + t))) % 1080
+            y = 1200 - (k * 73 + int(t * 30)) % 430
+            pen.ellipse((x, y, x + 3, y + 3), fill=accent)
+        pen.rectangle((100, 1550, 894, 1555), fill='#3a4258')
+        pen.rectangle((100, 1550, 100 + int(794 * (idx + (frame + 1) / n) / len(post.beats)), 1555), fill=accent)
         if (w, h) != out.size:
-            wide = Image.new('RGB', (w,h), edge)
-            small = ImageOps.contain(out, (w,h))
-            wide.paste(small, ((w-small.width)//2, (h-small.height)//2))
+            wide = Image.new('RGB', (w, h), edge)
+            small = ImageOps.contain(out, (w, h))
+            wide.paste(small, ((w - small.width) // 2, (h - small.height) // 2))
             out = wide
         yield out.tobytes()
 

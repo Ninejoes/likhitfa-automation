@@ -409,7 +409,8 @@ def _resolve_slot_topic(slot_time: str | None, posted_titles: list[str] | set[st
 def _call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dict[str, Any] | None:
     if not api_key:
         return None
-    for model in GEMINI_MODELS:
+    for idx, model in enumerate(GEMINI_MODELS):
+        read_timeout = 20 if idx == 0 else 28
         try:
             r = requests.post(
                 f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent?key={api_key}",
@@ -418,16 +419,16 @@ def _call_gemini_json(system_prompt: str, user_prompt: str, api_key: str) -> dic
                     "contents": [{"role": "user", "parts": [{"text": user_prompt}]}],
                     "generationConfig": {"temperature": 0.65, "maxOutputTokens": 2048, "responseMimeType": "application/json"},
                 },
-                timeout=35,
+                timeout=read_timeout,
             )
             if not r.ok:
-                logger.warning("Gemini (%s) HTTP %s", model, r.status_code)
+                logger.warning("Gemini (%s) HTTP %s; trying next fallback", model, r.status_code)
                 continue
             txt = r.json()["candidates"][0]["content"]["parts"][0]["text"].strip()
             txt = re.sub(r"^```json\s*|\s*```$", "", txt)
             return json.loads(txt)
         except Exception as exc:
-            logger.warning("Gemini (%s) error: %s", model, exc)
+            logger.warning("Gemini (%s) error: %s; trying next fallback", model, exc)
     return None
 
 
