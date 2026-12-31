@@ -1179,8 +1179,8 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         base = Image.alpha_composite(base.convert('RGBA'), Image.fromarray(scrim, 'RGBA')).convert('RGB')
         d0 = ImageDraw.Draw(base)
         _draw_kanok_corners(d0, 1080, 1920, accent)
-        # Floating borderless royal gold typography WITH crisp dark outline & shadow for 100% legibility!
-        _editorial_lines(base, 'ลิขิตฟ้า.', font, 88, 74, 360, 58, 42, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
+        # Floating borderless royal gold domain mark WITH crisp dark outline & shadow for 100% legibility!
+        _editorial_lines(base, 'likhitfa.online', font, 84, 72, 460, 56, 38, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
         _editorial_lines(base, title, font, 70, 146, 940, 178, 70, accent, True, stroke_width=6, stroke_fill='#05070d', shadow=True)
         _draw_gold_divider(d0, 540, 344, 225, accent)
         if bullet:
@@ -1202,7 +1202,7 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         base.paste(emblem, (mcx - emblem.width // 2, mcy - emblem.height // 2), emblem)
         d0 = ImageDraw.Draw(base)
         _draw_kanok_corners(d0, 1080, 1920, accent)
-        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
+        label('likhitfa.online', 84, 66, 440, 54, 36, accent, False)
         label(title, 84, 152, 832, 224, 66, ink, True)
         _draw_gold_divider(d0, 500, 412, 220, accent)
         label(bullet, 96, 1118, 808, 126, 37, accent, True)
@@ -1213,7 +1213,7 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         d.rounded_rectangle((cx - 52, 1004, cx + 52, 1190), 14, fill='#e39851')
         d.ellipse((cx - 52, 993, cx + 52, 1020), fill=accent)
         d.line((cx, 1004, cx, 968), fill=edge, width=6)
-        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
+        label('likhitfa.online', 84, 66, 440, 54, 36, accent, False)
         center_align = (idx % 2 == 0)
         label(title, 90, 210, 820, 310, 84, accent if idx in (0, 2) else ink, center_align)
         _draw_gold_divider(d, 500, 550, 230, accent)
