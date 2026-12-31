@@ -28,18 +28,22 @@ jobs:
           import datetime, json, os, subprocess, sys, time
           repo = os.environ["REPO"]
           now = datetime.datetime.now(datetime.timezone.utc)
-          # Bangkok ICT 08:00, 11:30, 18:30, 21:00
+          # Anti-spam staggered Bangkok ICT slots: 06:42, 12:38, 19:08, 21:22 (+ daily deterministic jitter ±4m)
+          # Minimum 34+ min buffer from every other page!
+          import hashlib
           slots = [
-              (1, 0, "reel", "08:00"),
-              (4, 30, "reel", "11:30"),
-              (11, 30, "reel", "18:30"),
-              (14, 0, "reel", "21:00"),
+              (23, 42, "reel", "06:00"),  # 06:42 ICT (prev UTC day)
+              (5, 38, "reel", "11:30"),   # 12:38 ICT
+              (12, 8, "reel", "18:30"),   # 19:08 ICT
+              (14, 22, "reel", "21:00"),  # 21:22 ICT
           ]
           cands = []
           for d in (0, 1):
               bd = (now + datetime.timedelta(days=d)).date()
               for h, m, mode, st in slots:
-                  dt = datetime.datetime(bd.year, bd.month, bd.day, h, m, 0, tzinfo=datetime.timezone.utc)
+                  jseed = int(hashlib.sha256(f"likhitfa|{bd.isoformat()}|{st}".encode()).hexdigest()[:6], 16)
+                  jitter_m = (jseed % 9) - 4  # -4..+4 min daily jitter
+                  dt = datetime.datetime(bd.year, bd.month, bd.day, h, m, 0, tzinfo=datetime.timezone.utc) + datetime.timedelta(minutes=jitter_m)
                   if (dt - now).total_seconds() > 45:
                       cands.append((dt, mode, st))
           cands.sort(key=lambda x: x[0])

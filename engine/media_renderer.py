@@ -927,23 +927,33 @@ def _editorial_lines(canvas, text, font_path, x, y, width, height, size, color, 
         draw.text((left, top + (step - box[3] - box[1]) / 2), line, font=font, fill=color)
 
 def _portrait_for_beat(post, idx):
+    # Map 42+ deities/forms (ปาง) to bespoke deity portrait files when available,
+    # and gracefully fall back to authentic sacred emblems in assets/brand/png/.
     names = {
-        'ganesha': ('พิฆเนศ', 'พิฆเณศ', 'คเณศ', 'คณปติ', 'ganesha'),
-        'lakshmi': ('ลักษมี', 'lakshmi'),
-        'wessuwan': ('เวสสุวรรณ', 'เวสสุวัณ', 'ปู่เวส', 'เวสสุวรรณ์'),
+        'ganesha': ('พิฆเนศ', 'พิฆเณศ', 'คเณศ', 'คณปติ', 'ดั๊กดูเศรษฐ์', 'ganesha'),
+        'lakshmi': ('ลักษมี', 'คชลักษมี', 'lakshmi'),
+        'wessuwan': ('เวสสุวรรณ', 'เวสสุวัณ', 'ปู่เวส', 'เวสสุวรรณ์', 'จาตุมหาราช'),
         'guanyin': ('กวนอิม', 'กวนซืออิม', 'guanyin'),
         'rahu': ('ราหู', 'rahu'),
-        'naga': ('พญานาค', 'นาคราช', 'ศรีสุทโธ'),
+        'naga': ('พญานาค', 'นาคราช', 'ศรีสุทโธ', 'ศรีปทุมมา', 'อนันตนาค', 'มุจลินท์', 'เพชรภัทร'),
         'brahma': ('พระพรหม', 'ท้าวมหาพรหม'),
-        'shiva': ('พระศิวะ', 'พระอิศวร'),
-        'vishnu': ('พระนารายณ์', 'พระวิษณุ'),
-        'uma': ('อุมาเทวี', 'พระแม่อุมา'),
+        'shiva': ('พระศิวะ', 'พระอิศวร', 'นาฏราช'),
+        'vishnu': ('พระนารายณ์', 'พระวิษณุ', 'บรรทมสินธุ์'),
+        'uma': ('อุมาเทวี', 'พระแม่อุมา', 'ทุรคา'),
         'kali': ('พระแม่กาลี',),
         'saraswati': ('สุรัสวดี',),
         'garuda': ('พญาครุฑ',),
+        'caishen': ('ไฉ่ซิงเอี๊ยะ', 'กวนอู', 'แชกงหมิว'),
+        'buddha': ('สังกัจจายน์', 'สีวลี', 'หลวงปู่ทวด', 'ชินราช', 'แก้วมรกต', 'ไภษัชยคุรุ', 'ปิยมหาราช', 'รัชกาลที่5', 'จตุคาม', 'สยามเทวา', 'พระแม่ธรณี'),
     }
     emblem_fallbacks = {
         'naga': 'dream-snake.png',
+        'caishen': 'coins.png',
+        'rahu': 'moon.png',
+        'brahma': 'zodiac-wheel.png',
+        'shiva': 'crystal-ball.png',
+        'vishnu': 'sun.png',
+        'buddha': 'lotus.png',
     }
     def find(text):
         return [key for key, aliases in names.items() if any(a in text.lower() for a in aliases)]
@@ -951,7 +961,7 @@ def _portrait_for_beat(post, idx):
         return f'{b.tag} {b.headline} {b.bullet} {b.spoken_script}'
     hits = find(scene(post.beats[idx])) or find(f'{post.title} {post.category}') or find(' '.join(map(scene, post.beats)))
     if not hits:
-        if 'องค์เทพ' in post.category or 'บูชาเทพ' in post.title:
+        if any(k in f'{post.category} {post.title}' for k in ('องค์เทพ', 'บูชาเทพ', 'บทสวด', 'คาถา')):
             lotus = _assets_dir() / 'brand' / 'png' / 'lotus.png'
             logger.warning("Unidentified deity for '%s'; falling back to sacred emblem", post.title)
             return lotus if lotus.is_file() else None
@@ -966,36 +976,96 @@ def _portrait_for_beat(post, idx):
     return fallback_path if fallback_path.is_file() else None
 
 
-def _draw_celestial_backdrop(w: int, h: int, variant: int, edge: str = '#101827', halo_cx: int | None = None, halo_cy: int = 910) -> tuple[Image.Image, str, int]:
+_LIKHITFA_THEMES = (
+    # (name, sky_mid, edge, gold, glow_rgb, ink)
+    ("indigo_moon", "#1c2d54", "#0c1222", "#f6d379", (255, 198, 92), "#fff7e2"),
+    ("mahogany_dusk", "#4b252e", "#120a10", "#f4c872", (255, 168, 76), "#fff6df"),
+    ("emerald_temple", "#153d3d", "#081718", "#edd083", (144, 224, 178), "#f4fff7"),
+    ("royal_plum", "#3d2250", "#10091c", "#f7cf86", (222, 166, 255), "#fff5ff"),
+    ("golden_dawn", "#5c3b28", "#18100c", "#ffe08c", (255, 206, 108), "#fff8e6"),
+    ("obsidian_gold", "#232a3a", "#0a0d14", "#ecc76c", (255, 208, 118), "#fff8e4"),
+)
+
+
+def _draw_kanok_corners(draw: ImageDraw.ImageDraw, w: int, h: int, gold: str, alpha: int = 210) -> None:
+    """Delicate royal Thai gold corner flourish motifs matching Likhitfa editorial template."""
     import math
-    sky = ['#633348', '#183450', '#154344'][variant]
+    col = gold
+    # Corner ornamental L-lines + leaf arcs
+    pad = 44
+    arm = 110
+    for sx, sy, dx, dy in ((pad, pad, 1, 1), (w - pad, pad, -1, 1), (pad, h - pad, 1, -1), (w - pad, h - pad, -1, -1)):
+        draw.line((sx, sy, sx + dx * arm, sy), fill=col, width=3)
+        draw.line((sx, sy, sx, sy + dy * arm), fill=col, width=3)
+        draw.ellipse((sx + dx * 10 - 5, sy + dy * 10 - 5, sx + dx * 10 + 5, sy + dy * 10 + 5), fill=col)
+        # Subtle petal leaves along corner
+        for k in range(3):
+            ox = sx + dx * (26 + k * 24)
+            oy = sy + dy * (22 + (2 - k) * 14)
+            pts = [
+                (ox, oy),
+                (ox + dx * 18, oy - dy * 6),
+                (ox + dx * 26, oy + dy * 8),
+                (ox + dx * 8, oy + dy * 12),
+            ]
+            draw.polygon(pts, outline=col)
+
+
+def _draw_gold_divider(draw: ImageDraw.ImageDraw, cx: int, y: int, half_w: int, gold: str) -> None:
+    """Ornamental gold divider ——— ❖ ———."""
+    gap = 28
+    draw.line((cx - half_w, y, cx - gap, y), fill=gold, width=3)
+    draw.line((cx + gap, y, cx + half_w, y), fill=gold, width=3)
+    draw.polygon([(cx, y - 14), (cx + 14, y), (cx, y + 14), (cx - 14, y)], fill=gold)
+    draw.ellipse((cx - 38, y - 4, cx - 30, y + 4), fill=gold)
+    draw.ellipse((cx + 30, y - 4, cx + 38, y + 4), fill=gold)
+
+
+def _draw_celestial_backdrop(w: int, h: int, variant: int, edge: str = '#101827', halo_cx: int | None = None, halo_cy: int = 910, sky_override: str | None = None, glow_rgb: tuple[int, int, int] = (255, 184, 82)) -> tuple[Image.Image, str, int]:
+    import math
+    sky = sky_override or ['#1c2d54', '#4b252e', '#153d3d'][variant % 3]
     base = ImageOps.colorize(Image.linear_gradient('L').resize((w, h)), edge, edge, mid=sky)
-    cx = [500, 700, 325][variant] if halo_cx is None else halo_cx
+    cx = [500, 700, 325][variant % 3] if halo_cx is None else halo_cx
     glow = Image.new('RGBA', (w, h), (0, 0, 0, 0))
     gd = ImageDraw.Draw(glow)
-    for r in range(360, 0, -6):
-        a = int(115 * ((1 - r / 360) ** 2.6))
-        gd.ellipse((cx - r, halo_cy - r, cx + r, halo_cy + r), fill=(255, 184, 82, a))
+    for r in range(380, 0, -8):
+        a = int(112 * ((1 - r / 380) ** 2.6))
+        gd.ellipse((cx - r, halo_cy - r, cx + r, halo_cy + r), fill=(*glow_rgb, a))
+    # Subtle stars + crescent moon on non-emblem upper sky
+    rng_seed = (variant * 97 + 13) % 997
+    for s in range(42):
+        sx = (s * 197 + rng_seed * 17) % w
+        sy = (s * 113 + rng_seed * 29) % int(h * 0.52)
+        sr = 1 + (s % 3 == 0)
+        gd.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=(255, 240, 200, 110 + (s * 19) % 120))
+    # Crescent moon accent tucked cleanly into upper corner away from headlines
+    mx, my = 862, 134
+    mr = 40
+    gd.ellipse((mx - mr, my - mr, mx + mr, my + mr), fill=(255, 224, 146, 225))
+    gd.ellipse((mx - mr + 20, my - mr - 6, mx + mr + 20, my + mr - 6), fill=(*Image.new('RGB', (1, 1), sky).getpixel((0, 0)), 255))
     base = Image.alpha_composite(base.convert('RGBA'), glow).convert('RGB')
     d = ImageDraw.Draw(base)
-    for k, col in enumerate(['#34263d', '#1b2034', edge]):
-        ridge = [(x, int(1000 + k * 82 + 49 * math.sin(x / 124 + k + variant) + 18 * math.sin(x / 49))) for x in range(0, w + 10, 6)]
+    for k, col in enumerate(['#2c243a', '#171c2e', edge]):
+        ridge = [(x, int(1020 + k * 78 + 46 * math.sin(x / 124 + k + variant) + 18 * math.sin(x / 49))) for x in range(0, w + 10, 6)]
         d.polygon(ridge + [(w, h), (0, h)], fill=col)
-    for x in (90, 915):
+    for x in (96, 910):
         for tier in range(4):
-            width = 48 + tier * 24
-            y = 975 + tier * 39
-            d.polygon([(x - width, y), (x, y - 79), (x + width, y)], fill=edge)
-        d.polygon([(x - 10, 935), (x, 782), (x + 10, 935)], fill=edge)
+            width = 46 + tier * 22
+            y = 995 + tier * 38
+            d.polygon([(x - width, y), (x, y - 76), (x + width, y)], fill=edge)
+        d.polygon([(x - 9, 956), (x, 804), (x + 9, 956)], fill=edge)
     return base, sky, cx
 
 
 def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
     from PIL import Image, ImageDraw, ImageFilter, ImageOps
-    import math
+    import hashlib, math
     beat = post.beats[idx]
     font = fonts_dir / 'Kanit-Bold.ttf'
-    variant = (sum(map(ord, post.title)) + idx) % 3
+    digest = int(hashlib.sha256(f"{post.title}|{idx}".encode("utf-8")).hexdigest()[:8], 16)
+    theme_idx = (digest + datetime.now(ZoneInfo("Asia/Bangkok")).toordinal()) % len(_LIKHITFA_THEMES)
+    _, sky_col, edge, accent, glow_rgb, ink = _LIKHITFA_THEMES[theme_idx]
+    variant = (digest // 7) % 3
     n = len(env)
     title = beat.headline or post.title
     bullet = (beat.bullet or '').strip()
@@ -1003,52 +1073,60 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
         bullet = ''
     def label(*args):
         _editorial_lines(base, args[0], font, *args[1:])
-    ink, accent, edge = '#fff8e2', '#ffda90', '#101827'
     portrait = _portrait_for_beat(post, idx)
     is_deity_portrait = bool(portrait and portrait.parent.name == 'deities')
     is_emblem = bool(portrait and not is_deity_portrait)
-    cx = [500, 700, 325][variant]
+    cx = [500, 690, 325][variant]
     if is_deity_portrait and portrait:
         with Image.open(portrait) as src:
             art = src.convert('RGBA')
         backdrop = ImageOps.fit(art.convert('RGB'), (1080, 1920)).filter(ImageFilter.GaussianBlur(60))
-        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, 0.20)
-        art = ImageOps.contain(art, (828, 900), Image.Resampling.LANCZOS)
-        x, y = (1000 - art.width) // 2, 286 + (900 - art.height) // 2
+        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, 0.22)
+        _draw_kanok_corners(ImageDraw.Draw(base), 1080, 1920, accent)
+        art = ImageOps.contain(art, (808, 860), Image.Resampling.LANCZOS)
+        x, y = (1000 - art.width) // 2, 318 + (860 - art.height) // 2
         mask = Image.new('L', art.size, 0)
         ImageDraw.Draw(mask).rounded_rectangle((0, 0, art.width, art.height), radius=28, fill=255)
         base.paste(art, (x, y), mask)
-        ImageDraw.Draw(base).rounded_rectangle((x - 4, y - 4, x + art.width + 4, y + art.height + 4), radius=32, outline=accent, width=4)
-        label('ลิขิตฟ้า', 100, 76, 800, 46, 30, accent, True)
-        label(title, 84, 128, 832, 144, 58, ink, True)
-        label(bullet, 96, y + art.height + 24, 808, 72, 36, accent, True)
+        d0 = ImageDraw.Draw(base)
+        d0.rounded_rectangle((x - 5, y - 5, x + art.width + 5, y + art.height + 5), radius=32, outline=accent, width=4)
+        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
+        label(title, 84, 128, 832, 134, 58, ink, True)
+        _draw_gold_divider(d0, 500, 282, 210, accent)
+        label(bullet, 96, y + art.height + 24, 808, 68, 35, accent, True)
     elif is_emblem and portrait:
-        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=500, halo_cy=815)
+        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=500, halo_cy=825, sky_override=sky_col, glow_rgb=glow_rgb)
         with Image.open(portrait) as src:
             emblem = src.convert('RGBA')
-        mcx, mcy, mr = 500, 815, 250
+        mcx, mcy, mr = 500, 825, 244
         glow = Image.new('RGBA', base.size, (0, 0, 0, 0))
         gd = ImageDraw.Draw(glow)
         for rad in range(mr + 100, mr - 10, -8):
-            alpha = int(52 * ((1.0 - max(0.0, (rad - mr)) / 100.0) ** 2))
-            gd.ellipse((mcx - rad, mcy - rad, mcx + rad, mcy + rad), fill=(255, 214, 122, alpha))
-        gd.ellipse((mcx - mr, mcy - mr, mcx + mr, mcy + mr), fill=(20, 29, 48, 225), outline=(255, 218, 144, 245), width=6)
-        gd.ellipse((mcx - mr + 16, mcy - mr + 16, mcx + mr - 16, mcy + mr - 16), outline=(255, 218, 144, 110), width=2)
+            alpha = int(56 * ((1.0 - max(0.0, (rad - mr)) / 100.0) ** 2))
+            gd.ellipse((mcx - rad, mcy - rad, mcx + rad, mcy + rad), fill=(*glow_rgb, alpha))
+        gd.ellipse((mcx - mr, mcy - mr, mcx + mr, mcy + mr), fill=(16, 22, 36, 228), outline=(*Image.new('RGB', (1, 1), accent).getpixel((0, 0)), 245), width=6)
+        gd.ellipse((mcx - mr + 16, mcy - mr + 16, mcx + mr - 16, mcy + mr - 16), outline=(*Image.new('RGB', (1, 1), accent).getpixel((0, 0)), 115), width=2)
         base = Image.alpha_composite(base.convert('RGBA'), glow).convert('RGB')
-        emblem = ImageOps.contain(emblem, (int(mr * 1.48), int(mr * 1.48)), Image.Resampling.LANCZOS)
+        emblem = ImageOps.contain(emblem, (int(mr * 1.46), int(mr * 1.46)), Image.Resampling.LANCZOS)
         base.paste(emblem, (mcx - emblem.width // 2, mcy - emblem.height // 2), emblem)
-        label('ลิขิตฟ้า', 100, 108, 800, 56, 34, accent, True)
-        label(title, 86, 174, 828, 232, 68, ink, True)
-        label(bullet, 96, 1126, 808, 126, 38, accent, True)
+        d0 = ImageDraw.Draw(base)
+        _draw_kanok_corners(d0, 1080, 1920, accent)
+        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
+        label(title, 84, 152, 832, 224, 66, ink, True)
+        _draw_gold_divider(d0, 500, 412, 220, accent)
+        label(bullet, 96, 1118, 808, 126, 37, accent, True)
     else:
-        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge)
+        base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, sky_override=sky_col, glow_rgb=glow_rgb)
         d = ImageDraw.Draw(base)
-        d.rounded_rectangle((cx - 55, 1000, cx + 55, 1190), 14, fill='#e39851')
-        d.ellipse((cx - 55, 989, cx + 55, 1016), fill=accent)
-        d.line((cx, 1000, cx, 965), fill=edge, width=6)
-        label('ลิขิตฟ้า', 100, 170, 800, 70, 38, accent, True)
-        label(title, 94, 260, 812, 320, 92, ink, True)
-        label(bullet, 106, 588, 788, 150, 44, accent, True)
+        _draw_kanok_corners(d, 1080, 1920, accent)
+        d.rounded_rectangle((cx - 52, 1004, cx + 52, 1190), 14, fill='#e39851')
+        d.ellipse((cx - 52, 993, cx + 52, 1020), fill=accent)
+        d.line((cx, 1004, cx, 968), fill=edge, width=6)
+        label('ลิขิตฟ้า.', 88, 66, 360, 56, 38, accent, False)
+        center_align = (idx % 2 == 0)
+        label(title, 90, 210, 820, 310, 84, accent if idx in (0, 2) else ink, center_align)
+        _draw_gold_divider(d, 500, 550, 230, accent)
+        label(bullet, 96, 586, 808, 150, 44, ink if idx in (0, 2) else accent, center_align)
     chunks = _split_subtitle_chunks(beat.spoken_script) or ['']
     weights = [max(1, len(c)) for c in chunks]
     ends = np.cumsum(weights) * n / sum(weights)
