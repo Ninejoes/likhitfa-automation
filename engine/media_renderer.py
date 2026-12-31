@@ -1033,12 +1033,20 @@ def _portrait_for_beat(post, idx, work_dir: Path | None = None):
             p = deities_dir / fname
             if p.is_file():
                 return p
-    # Respectful fallback: use serene Thai sacred shrine portrait for unidentified deities,
-    # NEVER show the wrong Hindu deity's face.
-    if any(k in f'{post.category} {post.title}' for k in ('องค์เทพ', 'บูชาเทพ', 'บทสวด', 'คาถา')):
-        lotus = _assets_dir() / 'brand' / 'png' / 'lotus.png'
-        return lotus if lotus.is_file() else None
-    return None
+    # Never fall back to flat cartoon candle/mountain silhouettes:
+    # For general blessing/fortune/reflection topics, rotate across verified FULL-BLEED 9:16 sacred shrine & deity portraits!
+    verified_pool = [
+        'chinnarat.jpg', 'sothorn.jpg', 'doikham.jpg', 'brahma.jpg',
+        'luangpothuad.jpg', 'guanyin.png', 'ganesha.png', 'lakshmi.png',
+        'naga.png', 'vesuwan_shrine.jpg', 'bhaisajya.jpg', 'tiger-shrine.jpg',
+    ]
+    available = [fn for fn in verified_pool if (deities_dir / fn).is_file()]
+    if available:
+        import hashlib as _hl
+        h_val = int(_hl.sha256(f"{getattr(post, 'title', '')}|{idx}".encode('utf-8')).hexdigest()[:8], 16)
+        return deities_dir / available[h_val % len(available)]
+    lotus = _assets_dir() / 'brand' / 'png' / 'lotus.png'
+    return lotus if lotus.is_file() else None
 
 
 _LIKHITFA_THEMES = (
