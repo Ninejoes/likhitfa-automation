@@ -926,6 +926,37 @@ def _editorial_lines(canvas, text, font_path, x, y, width, height, size, color, 
         box = font.getbbox(line)
         draw.text((left, top + (step - box[3] - box[1]) / 2), line, font=font, fill=color)
 
+def _portrait_for_beat(post, idx):
+    names = {
+        'ganesha': ('พิฆเนศ', 'พิฆเณศ', 'คเณศ', 'คณปติ', 'ganesha'),
+        'lakshmi': ('ลักษมี', 'lakshmi'),
+        'wessuwan': ('เวสสุวรรณ', 'เวสสุวัณ', 'ปู่เวส', 'เวสสุวรรณ์'),
+        'guanyin': ('กวนอิม', 'กวนซืออิม', 'guanyin'),
+        'rahu': ('ราหู', 'rahu'),
+        'naga': ('พญานาค', 'นาคราช', 'ศรีสุทโธ'),
+        'brahma': ('พระพรหม', 'ท้าวมหาพรหม'),
+        'shiva': ('พระศิวะ', 'พระอิศวร'),
+        'vishnu': ('พระนารายณ์', 'พระวิษณุ'),
+        'uma': ('อุมาเทวี', 'พระแม่อุมา'),
+        'kali': ('พระแม่กาลี',),
+        'saraswati': ('สุรัสวดี',),
+        'garuda': ('พญาครุฑ',),
+    }
+    def find(text):
+        return [key for key, aliases in names.items() if any(a in text.lower() for a in aliases)]
+    def scene(b):
+        return f'{b.tag} {b.headline} {b.bullet} {b.spoken_script}'
+    hits = find(scene(post.beats[idx])) or find(f'{post.title} {post.category}') or find(' '.join(map(scene, post.beats)))
+    if not hits:
+        if 'องค์เทพ' in post.category or 'บูชาเทพ' in post.title:
+            raise ValueError('Unidentified deity: check title and portrait before publishing')
+        return None
+    path = _assets_dir() / 'brand' / 'deities' / (hits[idx % len(hits)] + '.png')
+    if not path.is_file():
+        raise FileNotFoundError(f'Missing deity portrait: {path.name}')
+    return path
+
+
 def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
     from PIL import Image, ImageDraw, ImageOps
     import math, unicodedata
@@ -940,29 +971,42 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
     def label(*args):
         _editorial_lines(base, args[0], font, *args[1:])
     ink, accent, edge = '#fff8e2', '#ffda90', '#101827'
-    sky = ['#633348','#183450','#154344'][variant]
-    base = ImageOps.colorize(Image.linear_gradient('L').resize((1080,1920)), edge, edge, mid=sky)
-    d = ImageDraw.Draw(base)
-    cx = [500, 700, 325][variant]
-    for r in range(350, 0, -2):
-        a = (1-r/350)**2
-        rgb = tuple(int(start+(end-start)*a) for start,end in zip(Image.new('RGB',(1,1),sky).getpixel((0,0)),(255,174,74)))
-        d.ellipse((cx-r,910-r,cx+r,910+r),fill=rgb)
-    for k, col in enumerate(['#34263d','#1b2034',edge]):
-        ridge = [(x, int(1000+k*82+49*math.sin(x/124+k+variant)+18*math.sin(x/49))) for x in range(0,1090,6)]
-        d.polygon(ridge+[(1080,1920),(0,1920)],fill=col)
-    for x in (90, 915):
-        for tier in range(4):
-            width = 48+tier*24
-            y = 975+tier*39
-            d.polygon([(x-width,y),(x,y-79),(x+width,y)],fill=edge)
-        d.polygon([(x-10,935),(x,782),(x+10,935)],fill=edge)
-    d.rounded_rectangle((cx-55,1000,cx+55,1190),14,fill='#e39851')
-    d.ellipse((cx-55,989,cx+55,1016),fill=accent)
-    d.line((cx,1000,cx,965),fill=edge,width=6)
-    label('ลิขิตฟ้า',100,170,800,70,38,accent,True)
-    label(title,94,260,812,320,92,ink,True)
-    label(bullet,106,588,788,150,44,accent,True)
+    portrait = _portrait_for_beat(post, idx)
+    if portrait:
+        from PIL import ImageFilter
+        with Image.open(portrait) as src:
+            art = src.convert('RGBA')
+        backdrop = ImageOps.fit(art.convert('RGB'), (1080,1920)).filter(ImageFilter.GaussianBlur(60))
+        base = Image.blend(Image.new('RGB', backdrop.size, edge), backdrop, .17)
+        art = ImageOps.contain(art, (848,924), Image.Resampling.LANCZOS)
+        x, y = (1000-art.width)//2, 276+(924-art.height)//2
+        base.paste(art, (x,y), art)
+        label(title,84,108,832,160,58,ink,True)
+        label(bullet,96,1200,808,86,36,accent,True)
+    else:
+        sky = ['#633348','#183450','#154344'][variant]
+        base = ImageOps.colorize(Image.linear_gradient('L').resize((1080,1920)), edge, edge, mid=sky)
+        d = ImageDraw.Draw(base)
+        cx = [500, 700, 325][variant]
+        for r in range(350, 0, -2):
+            a = (1-r/350)**2
+            rgb = tuple(int(start+(end-start)*a) for start,end in zip(Image.new('RGB',(1,1),sky).getpixel((0,0)),(255,174,74)))
+            d.ellipse((cx-r,910-r,cx+r,910+r),fill=rgb)
+        for k, col in enumerate(['#34263d','#1b2034',edge]):
+            ridge = [(x, int(1000+k*82+49*math.sin(x/124+k+variant)+18*math.sin(x/49))) for x in range(0,1090,6)]
+            d.polygon(ridge+[(1080,1920),(0,1920)],fill=col)
+        for x in (90, 915):
+            for tier in range(4):
+                width = 48+tier*24
+                y = 975+tier*39
+                d.polygon([(x-width,y),(x,y-79),(x+width,y)],fill=edge)
+            d.polygon([(x-10,935),(x,782),(x+10,935)],fill=edge)
+        d.rounded_rectangle((cx-55,1000,cx+55,1190),14,fill='#e39851')
+        d.ellipse((cx-55,989,cx+55,1016),fill=accent)
+        d.line((cx,1000,cx,965),fill=edge,width=6)
+        label('ลิขิตฟ้า',100,170,800,70,38,accent,True)
+        label(title,94,260,812,320,92,ink,True)
+        label(bullet,106,588,788,150,44,accent,True)
     chunks = _split_subtitle_chunks(beat.spoken_script) or ['']
     weights = [max(1, len(c)) for c in chunks]
     ends = np.cumsum(weights) * n / sum(weights)
@@ -976,11 +1020,12 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h):
             last = part
         out = layer.copy()
         pen = ImageDraw.Draw(out)
-        dx = int(9*math.sin(t*5)+4*math.sin(t*13))
-        pen.polygon([(cx-27,938),(cx+dx,825+dx),(cx+27,938)],fill='#ffba39')
-        pen.ellipse((cx-27,910,cx+27,976),fill='#ffbd43')
-        pen.ellipse((cx-15,897+dx,cx+16,966),fill='#fff8ce')
-        for k in range(32):
+        if not portrait:
+            dx = int(9*math.sin(t*5)+4*math.sin(t*13))
+            pen.polygon([(cx-27,938),(cx+dx,825+dx),(cx+27,938)],fill='#ffba39')
+            pen.ellipse((cx-27,910,cx+27,976),fill='#ffbd43')
+            pen.ellipse((cx-15,897+dx,cx+16,966),fill='#fff8ce')
+        for k in range(0 if portrait else 32):
             x = (k*173+int(15*math.sin(k+t)))%1080
             y = 1200-(k*73+int(t*30))%430
             pen.ellipse((x,y,x+3,y+3),fill=accent)
