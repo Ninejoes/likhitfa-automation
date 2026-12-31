@@ -892,40 +892,99 @@ def _blend_band(dst: np.ndarray, layer_rgb: np.ndarray, layer_a: np.ndarray, y0:
 
 
 
-def _editorial_lines(canvas, text, font_path, x, y, width, height, size, color, center=False):
-    from PIL import ImageDraw, ImageFont
+def _thai_wrap_tokens(text: str) -> list[str]:
+    """Split text into Thai-safe word tokens (uses pythainlp if installed, else keeps clusters intact)."""
+    text = ' '.join((text or '').split())
+    if not text:
+        return []
+    try:
+        from pythainlp import word_tokenize
+        return [t for t in word_tokenize(text, keep_whitespace=True) if t]
+    except Exception:
+        pass
     import unicodedata
+    # Group leading vowels + base consonant + following combining marks/vowels
+    leading = set('เแโใไ')
+    tokens: list[str] = []
+    i = 0
+    while i < len(text):
+        ch = text[i]
+        if ch == ' ':
+            tokens.append(' ')
+            i += 1
+            continue
+        tok = ch
+        i += 1
+        while tok[-1] in leading and i < len(text) and text[i] != ' ':
+            tok += text[i]
+            i += 1
+        while i < len(text) and (unicodedata.category(text[i]).startswith('M') or text[i] in 'ะาำๅๆฯ'):
+            tok += text[i]
+            i += 1
+        tokens.append(tok)
+    return tokens
+
+
+def _editorial_lines(
+    canvas,
+    text,
+    font_path,
+    x,
+    y,
+    width,
+    height,
+    size,
+    color,
+    center=False,
+    stroke_width: int = 0,
+    stroke_fill: str = '#05070d',
+    shadow: bool = False,
+):
+    from PIL import ImageDraw, ImageFont
     draw = ImageDraw.Draw(canvas)
     text = ' '.join((text or '').split())
+    if not text:
+        return
+    tokens = _thai_wrap_tokens(text)
+    max_w = max(40, width - 14 - stroke_width * 2)
+    lines: list[str] = []
+    step = int(size * 1.48)
+    font = ImageFont.truetype(str(font_path), size)
     for px in range(size, 23, -2):
         font = ImageFont.truetype(str(font_path), px)
-        # Prefer complete phrases before splitting an unspaced Thai line.
-        if px > (40 if size >= 60 else 34) and any(font.getlength(word) > width - 10 for word in text.split()):
+        if px > (42 if size >= 60 else 34) and any(font.getlength(word) > max_w for word in text.split()):
             continue
-        lines, part = [], ''
-        for char in text:
-            if font.getlength(part + char) > width - 10 and not unicodedata.category(char).startswith('M'):
-                cut = part.rfind(' ')
-                if cut < len(part) * .55:
-                    cut = len(part)
-                lines.append(part[:cut].strip())
-                part = part[cut:].strip()
-            part += char
-        lines.append(part.strip())
+        cand: list[str] = []
+        part = ''
+        for tok in tokens:
+            if tok == ' ' and not part:
+                continue
+            if font.getlength(part + tok) > max_w and part.strip():
+                cand.append(part.strip())
+                part = '' if tok == ' ' else tok
+            else:
+                part += tok
+        if part.strip():
+            cand.append(part.strip())
         step = int(px * 1.48)
-        if len(lines) > 1 and len(lines[-1]) < 5 and px > 36:
+        lines = cand or [text]
+        if len(lines) > 1 and len(lines[-1]) < 4 and px > 34:
             continue
         if step * len(lines) <= height:
             break
     cap = max(1, height // step)
     if len(lines) > cap:
         lines = lines[:cap]
-        lines[-1] = lines[-1][:-3] + '…'
+        lines[-1] = lines[-1].rstrip(' ,.-') + '…'
     for j, line in enumerate(lines):
         left = x + (width - font.getlength(line)) / 2 if center else x
         top = y + (height - step * len(lines)) / 2 + j * step
         box = font.getbbox(line)
-        draw.text((left, top + (step - box[3] - box[1]) / 2), line, font=font, fill=color)
+        ty = top + (step - box[3] - box[1]) / 2
+        if shadow:
+            for ox, oy in ((0, 5), (3, 4), (-3, 4), (0, -2)):
+                draw.text((left + ox, ty + oy), line, font=font, fill='#03050a', stroke_width=max(2, stroke_width), stroke_fill='#03050a')
+        draw.text((left, ty), line, font=font, fill=color, stroke_width=stroke_width, stroke_fill=stroke_fill)
 
 def _portrait_for_beat(post, idx, work_dir: Path | None = None):
     """Return a visually verified FULL-BLEED 9:16 sacred deity/shrine portrait from
@@ -1094,27 +1153,30 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         crop_x = (sw - 1080) // 2
         crop_y = (sh - 1920) // 2
         base = fitted.crop((crop_x, crop_y, crop_x + 1080, crop_y + 1920))
-        # Dual soft dark atmospheric scrim ONLY at top & bottom (deity shines full-strength in center!)
+        # Strong dual cinematic dark scrim so gold/white Thai text is 100% razor-sharp even over bright art!
         scrim = np.zeros((1920, 1080, 4), dtype=np.uint8)
         ys = np.linspace(0.0, 1.0, 1920)
         a = np.zeros(1920, dtype=np.float32)
-        top_n = int(1920 * 0.28)
-        a[:top_n] = 205.0 * (1.0 - ys[:top_n] / 0.28) ** 1.4
-        bot_start = int(1920 * 0.68)
-        a[bot_start:] = 225.0 * ((ys[bot_start:] - 0.68) / 0.32) ** 1.25
-        scrim[:, :, 0], scrim[:, :, 1], scrim[:, :, 2] = 10, 12, 22
-        scrim[:, :, 3] = np.clip(a, 0, 255).astype(np.uint8)[:, None]
+        # Top zone (0..38%): deep dark fade backing "ลิขิตฟ้า.", headline, divider & bullet
+        top_n = int(1920 * 0.38)
+        t_norm = ys[:top_n] / 0.38
+        a[:top_n] = 236.0 * (1.0 - t_norm) ** 0.85
+        # Bottom zone (58..100%): strong dark fade backing subtitle / mantra
+        bot_start = int(1920 * 0.58)
+        b_norm = np.clip((ys[bot_start:] - 0.58) / 0.42, 0.0, 1.0)
+        a[bot_start:] = np.maximum(a[bot_start:], 238.0 * (b_norm ** 0.85))
+        # Subtle global edge vignette so corner Kanok gold stays crisp
+        scrim[:, :, 0], scrim[:, :, 1], scrim[:, :, 2] = 5, 7, 15
+        scrim[:, :, 3] = np.clip(a, 0, 244).astype(np.uint8)[:, None]
         base = Image.alpha_composite(base.convert('RGBA'), Image.fromarray(scrim, 'RGBA')).convert('RGB')
         d0 = ImageDraw.Draw(base)
         _draw_kanok_corners(d0, 1080, 1920, accent)
-        # Floating borderless royal gold typography (matching Image 3!)
-        label('ลิขิตฟ้า.', 88, 78, 360, 56, 40, accent, False)
-        _editorial_lines(base, title, font, 78, 152, 864, 178, 68, '#050608', True)
-        _editorial_lines(base, title, font, 74, 148, 864, 178, 68, accent, True)
-        _draw_gold_divider(d0, 506, 344, 215, accent)
+        # Floating borderless royal gold typography WITH crisp dark outline & shadow for 100% legibility!
+        _editorial_lines(base, 'ลิขิตฟ้า.', font, 88, 74, 360, 58, 42, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
+        _editorial_lines(base, title, font, 70, 146, 940, 178, 70, accent, True, stroke_width=6, stroke_fill='#05070d', shadow=True)
+        _draw_gold_divider(d0, 540, 344, 225, accent)
         if bullet:
-            _editorial_lines(base, bullet, font, 94, 370, 824, 96, 40, '#050608', True)
-            _editorial_lines(base, bullet, font, 90, 366, 824, 96, 40, ink, True)
+            _editorial_lines(base, bullet, font, 80, 364, 920, 106, 42, ink, True, stroke_width=5, stroke_fill='#05070d', shadow=True)
     elif is_emblem and portrait:
         base, _, cx = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=500, halo_cy=825, sky_override=sky_col, glow_rgb=glow_rgb)
         with Image.open(portrait) as src:
@@ -1157,7 +1219,12 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         part = min(len(chunks) - 1, int(np.searchsorted(ends, frame, side='right')))
         if part != last:
             layer = base.copy()
-            _editorial_lines(layer, chunks[part], font, 96, 1298, 804, 214, 48, ink, True)
+            # Sleek compact translucent dark band tightly framing the subtitle line (does not cover deity art!)
+            sub_band = Image.new('RGBA', layer.size, (0, 0, 0, 0))
+            sd = ImageDraw.Draw(sub_band)
+            sd.rounded_rectangle((78, 1344, 1002, 1478), radius=28, fill=(4, 6, 14, 148))
+            layer = Image.alpha_composite(layer.convert('RGBA'), sub_band).convert('RGB')
+            _editorial_lines(layer, chunks[part], font, 94, 1330, 892, 162, 44, ink, True, stroke_width=4, stroke_fill='#04060d', shadow=True)
             last = part
         out = layer.copy()
         pen = ImageDraw.Draw(out)
