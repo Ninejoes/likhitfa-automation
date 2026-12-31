@@ -45,7 +45,7 @@ jobs:
           now = datetime.datetime.now(datetime.timezone.utc)
           slots = [
               (0, 0, "reel", "07:00"),
-              (8, 30, "photo-post", "15:30"),
+              (8, 30, "reel", "15:30"),
               (13, 0, "reel", "20:00"),
           ]
           cands = []
