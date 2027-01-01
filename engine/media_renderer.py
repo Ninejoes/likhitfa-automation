@@ -1174,8 +1174,9 @@ def _resolve_likhitfa_visual_kind(post, slot_time: str | None = None) -> str:
 
 
 def _draw_non_deity_scene(post, idx: int, visual_kind: str, font: Path, accent: str, sky_col: str, edge: str, glow_rgb: tuple[int, int, int], ink: str, variant: int) -> Image.Image:
-    """Renders dedicated luxury non-deity visuals for lucky colors, zodiac rankings, and tarot cards."""
+    """Renders luxury non-deity visuals using real T-shirt SVGs, Zodiac SVGs, Crown/Medal SVGs & REAL likhitfa.online tarot PNGs."""
     from engine.content_writer import WEEKLY_LUCKY_COLORS
+    from engine.svg_icons import render_rank_crown_icon, render_tshirt_icon, render_zodiac_icon
 
     beat = post.beats[idx]
     title = beat.headline or post.title
@@ -1184,119 +1185,147 @@ def _draw_non_deity_scene(post, idx: int, visual_kind: str, font: Path, accent: 
         bullet = ''
 
     base, _, _ = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=540, halo_cy=760, sky_override=sky_col, glow_rgb=glow_rgb)
-    d = ImageDraw.Draw(base)
+    base_rgba = base.convert("RGBA")
+    d = ImageDraw.Draw(base_rgba)
     _draw_kanok_corners(d, 1080, 1920, accent)
 
-    _editorial_lines(base, 'likhitfa.online', font, 84, 72, 460, 56, 38, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
+    _editorial_lines(base_rgba, 'likhitfa.online', font, 84, 72, 460, 56, 38, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
     # Slot label badge top-right
-    slot_labels = {"swatch": "สีเสื้อมงคลเช้า", "zodiac": "เช็กดวง 12 ราศี", "tarot": "เปิดไพ่เลือกทาง"}
+    slot_labels = {"swatch": "สีเสื้อมงคลเช้า", "zodiac": "เช็กดวง 12 ราศี", "tarot": "เปิดไพ่จริง 3 ใบ"}
     f_pill = ImageFont.truetype(str(font), 26)
     sl_txt = slot_labels.get(visual_kind, "ลิขิตฟ้า")
     sl_w = int(f_pill.getlength(sl_txt)) + 38
     d.rounded_rectangle((1000 - sl_w, 72, 1000, 122), radius=25, fill="#10182b", outline=accent, width=3)
     d.text((1000 - sl_w + 19, 79), sl_txt, font=f_pill, fill=accent)
 
-    _editorial_lines(base, title, font, 72, 166, 936, 170, 62, accent, True, stroke_width=5, stroke_fill='#05070d', shadow=True)
-    _draw_gold_divider(d, 540, 354, 240, accent)
+    _editorial_lines(base_rgba, title, font, 72, 158, 936, 156, 58, accent, True, stroke_width=5, stroke_fill='#05070d', shadow=True)
+    _draw_gold_divider(d, 540, 326, 240, accent)
     if bullet:
-        _editorial_lines(base, bullet, font, 86, 376, 908, 92, 36, ink, True, stroke_width=3, stroke_fill='#05070d', shadow=True)
+        _editorial_lines(base_rgba, bullet, font, 86, 344, 908, 76, 34, ink, True, stroke_width=3, stroke_fill='#05070d', shadow=True)
 
-    f_card_lbl = ImageFont.truetype(str(font), 30)
-    f_card_val = ImageFont.truetype(str(font), 34)
+    f_role = ImageFont.truetype(str(font), 28)
+    f_num = ImageFont.truetype(str(font), 30)
+    f_card_title = ImageFont.truetype(str(font), 32)
+    f_card_sub = ImageFont.truetype(str(font), 24)
+
+    dual_palette = {
+        "เขียว": "#16A34A", "ม่วง": "#7C3AED", "ดำ": "#1E293B", "ฟ้า": "#38BDF8",
+        "น้ำเงิน": "#1D4ED8", "แดง": "#DC2626", "ส้ม": "#EA580C", "ทอง": "#F59E0B",
+        "ชมพู": "#EC4899", "เหลือง": "#FACC15", "ขาว": "#F8FAFC", "ครีม": "#FEF3C7",
+        "น้ำตาล": "#92400E", "เทา": "#475569",
+    }
 
     if visual_kind == "swatch":
+        # Sequential 1 -> 2 -> 3 -> 4 vertical rows with crisp REAL vector T-SHIRT SVG icons!
         dt = datetime.now(ZoneInfo("Asia/Bangkok"))
         info = WEEKLY_LUCKY_COLORS.get(dt.weekday(), WEEKLY_LUCKY_COLORS[0])
         rows = [
-            ("การงาน / บารมี", info["work"][0], info["work"][1]),
-            ("การเงิน / โชคลาภ", info["money"][0], info["money"][1]),
-            ("เมตตา / ความรัก", info["love"][0], info["love"][1]),
-            ("ควรเลี่ยงวันนี้", info["avoid"][0], info["avoid"][1]),
+            ("1. เสริมการงาน & บารมี", "ผู้ใหญ่หนุน ประชุม-สมัครงานราบรื่น", info["work"][0], info["work"][1], False),
+            ("2. เสริมการเงิน & โชคลาภ", "เจรจาปิดดีล รับทรัพย์คล่องตัว", info["money"][0], info["money"][1], False),
+            ("3. เสริมเมตตา & ความรัก", "พูดจามีเสน่ห์ คนรอบข้างเอ็นดู", info["love"][0], info["love"][1], False),
+            ("4. สีที่ควรเลี่ยงวันนี้", "เลี่ยงใช้เป็นสีหลักในนัดสำคัญ", info["avoid"][0], info["avoid"][1], True),
         ]
-        # 2x2 luxury wardrobe color-swatch grid (NO deity face!)
-        positions = [(88, 520), (558, 520), (88, 900), (558, 900)]
-        for r_i, ((role, cname, hex_col), (x0, y0)) in enumerate(zip(rows, positions)):
-            is_avoid = r_i == 3
+        y_start = 456
+        row_h = 186
+        gap = 24
+        for r_i, (role, desc, cname, hex_col, is_avoid) in enumerate(rows):
+            y0 = y_start + r_i * (row_h + gap)
             border_col = "#ef4444" if is_avoid else accent
-            d.rounded_rectangle((x0, y0, x0 + 434, y0 + 340), radius=34, fill="#0f172a", outline=border_col, width=4)
-            # Large glowing single- or dual-color swatch circle (accurate to Thai text like 'สีชมพู / สีเขียว'!)
-            cx_s, cy_s = x0 + 217, y0 + 132
-            d.ellipse((cx_s - 92, cy_s - 92, cx_s + 92, cy_s + 92), fill="#1e293b", outline=border_col, width=3)
-            dual_palette = {
-                "เขียว": "#16A34A", "ม่วง": "#7C3AED", "ดำ": "#1E293B", "ฟ้า": "#38BDF8",
-                "น้ำเงิน": "#1D4ED8", "แดง": "#DC2626", "ส้ม": "#EA580C", "ทอง": "#F59E0B",
-                "ชมพู": "#EC4899", "เหลือง": "#FACC15", "ขาว": "#F8FAFC", "ครีม": "#FEF3C7",
-                "น้ำตาล": "#92400E", "เทา": "#475569",
-            }
+            bg_fill = (38, 16, 22, 232) if is_avoid else (15, 23, 42, 235)
+            d.rounded_rectangle((78, y0, 1002, y0 + row_h), radius=30, fill=bg_fill, outline=border_col, width=4)
+            # Soft glowing icon stage on the left
+            d.rounded_rectangle((100, y0 + 18, 256, y0 + row_h - 18), radius=24, fill=(30, 41, 59, 210), outline=border_col, width=2)
             found_cols = [hx for kw, hx in dual_palette.items() if kw in cname]
             c_left = found_cols[0] if found_cols else hex_col
             c_right = found_cols[1] if len(found_cols) >= 2 else c_left
-            if c_right != c_left and not is_avoid:
-                d.pieslice((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), start=90, end=270, fill=c_left, outline="#ffffff", width=4)
-                d.pieslice((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), start=270, end=90, fill=c_right, outline="#ffffff", width=4)
-                d.line((cx_s, cy_s - 76, cx_s, cy_s + 76), fill="#ffffff", width=4)
-            else:
-                d.ellipse((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), fill=c_left, outline="#ffffff", width=4)
-            if is_avoid:
-                # Bold diagonal slash icon for avoid color
-                d.line((cx_s - 48, cy_s - 48, cx_s + 48, cy_s + 48), fill="#ffffff", width=9)
-            _editorial_lines(base, role, font, x0 + 20, y0 + 236, 394, 42, 26, "#fca5a5" if is_avoid else "#fde68a", True)
-            _editorial_lines(base, cname, font, x0 + 20, y0 + 278, 394, 48, 30, "#ffffff", True)
+            shirt_img = render_tshirt_icon(c_left, c_right if not is_avoid else c_left, avoid=is_avoid, size=140)
+            base_rgba.alpha_composite(shirt_img, (108, y0 + 23))
+            # Razor-sharp aligned text column
+            role_col = "#fca5a5" if is_avoid else "#fde68a"
+            d.text((286, y0 + 24), role, font=f_role, fill=role_col)
+            _editorial_lines(base_rgba, cname, font, 286, y0 + 68, 680, 56, 42, "#ffffff", False)
+            d.text((286, y0 + 132), desc, font=f_card_sub, fill="#cbd5e1")
 
     elif visual_kind == "zodiac":
-        # 3 golden ranking cards for top zodiacs (NO deity face!)
+        # Clean aligned 3-row Zodiac leaderboard with REAL Zodiac SVG medallions + Crown/Medal SVG badges!
         bullets = list(getattr(post, "bullets", []) or [])
-        rank_rows = [
-            ("อันดับ 1", bullets[0] if len(bullets) > 0 else "จังหวะการเงิน-งานเปิดทางแรงที่สุด", "#facc15", 520),
-            ("อันดับ 2", bullets[1] if len(bullets) > 1 else "ผู้ใหญ่เมตตา เจรจาราบรื่นรับทรัพย์", "#e2e8f0", 785),
-            ("อันดับ 3", bullets[2] if len(bullets) > 2 else "ค่อยๆ เก็บเกี่ยวข่าวดีและพลังบวก", "#f59e0b", 1050),
+        default_zodiacs = [
+            ("ราศีเมษ & ราศีสิงห์", "งานเด่น ผู้ใหญ่สนับสนุน มีเกณฑ์รับทรัพย์", "#facc15"),
+            ("ราศีตุลย์ & ราศีมังกร", "คำพูดพารวย ปิดดีลเจรจาได้ข่าวดี", "#e2e8f0"),
+            ("เลขมงคลภาพรวมวันนี้", "เด่น 4 – 5 – 9 (จับคู่ 45, 59, 459)", "#f59e0b"),
         ]
-        for r_i, (rk, rtxt, medal_col, y0) in enumerate(rank_rows):
-            highlight = (r_i == idx % 3) or (idx == 0 and r_i == 0)
-            fill_c = "#172544" if highlight else "#0f172a"
-            bd_w = 6 if highlight else 3
-            d.rounded_rectangle((84, y0, 996, y0 + 225), radius=34, fill=fill_c, outline=medal_col, width=bd_w)
-            # Golden rank circle medal
-            d.ellipse((124, y0 + 48, 250, y0 + 174), fill=medal_col, outline="#0b1020", width=5)
-            d.text((168, y0 + 72), str(r_i + 1), font=ImageFont.truetype(str(font), 66), fill="#0b1020")
-            d.text((284, y0 + 36), rk, font=f_card_lbl, fill=medal_col)
-            _editorial_lines(base, rtxt, font, 284, y0 + 82, 672, 118, 34, "#ffffff", False)
-            if highlight:
-                # Draw 3 crisp vector 5-point gold stars (zero Unicode tofu boxes!)
-                import math as _m
-                for si in range(3):
-                    scx, scy = 858 + si * 40, y0 + 48
-                    pts = []
-                    for k in range(10):
-                        ang = -_m.pi / 2 + k * _m.pi / 5
-                        rad = 14 if k % 2 == 0 else 6
-                        pts.append((scx + rad * _m.cos(ang), scy + rad * _m.sin(ang)))
-                    d.polygon(pts, fill=medal_col)
+        parsed_rows = []
+        for r_i in range(3):
+            raw_b = (bullets[r_i] if r_i < len(bullets) else "").strip()
+            if ":" in raw_b:
+                head_txt, body_txt = [x.strip() for x in raw_b.split(":", 1)]
+                head_txt = re.sub(r"^อันดับ\s*\d+\s*", "", head_txt).strip()
+            else:
+                head_txt, body_txt = default_zodiacs[r_i][0], (raw_b or default_zodiacs[r_i][1])
+            parsed_rows.append((r_i + 1, head_txt, body_txt, default_zodiacs[r_i][2]))
+
+        y_start = 468
+        row_h = 240
+        gap = 34
+        for r_i, (rank_num, head_txt, body_txt, medal_col) in enumerate(parsed_rows):
+            y0 = y_start + r_i * (row_h + gap)
+            is_top = (r_i == idx % 3) or (idx == 0 and r_i == 0)
+            fill_c = (23, 37, 68, 240) if is_top else (15, 23, 42, 228)
+            d.rounded_rectangle((74, y0, 1006, y0 + row_h), radius=34, fill=fill_c, outline=medal_col, width=5 if is_top else 3)
+            # Crisp vector Zodiac glyph medallion on left (or golden crown badge for lucky-number summary row)
+            if any(z in head_txt for z in ("เมษ", "พฤษภ", "เมถุน", "กรกฎ", "สิงห์", "กันย์", "ตุลย์", "พิจิก", "ธนู", "มังกร", "กุมภ์", "มีน")):
+                z_icon = render_zodiac_icon(head_txt, color=medal_col, bg="#10182b", size=144)
+            else:
+                z_icon = render_rank_crown_icon(rank_num, size=128)
+            base_rgba.alpha_composite(z_icon, (104 if z_icon.width == 144 else 112, y0 + (48 if z_icon.height == 144 else 56)))
+            # Crisp Crown / Silver / Bronze SVG rank icon cleanly aligned at top-right!
+            crown = render_rank_crown_icon(rank_num, size=62)
+            base_rgba.alpha_composite(crown, (912, y0 + 24))
+            d.text((280, y0 + 30), f"อันดับ {rank_num}", font=f_num, fill=medal_col)
+            _editorial_lines(base_rgba, head_txt, font, 280, y0 + 70, 610, 56, 40, "#ffffff", False)
+            d.line((280, y0 + 134, 960, y0 + 134), fill=medal_col, width=2)
+            _editorial_lines(base_rgba, body_txt, font, 280, y0 + 148, 690, 74, 29, "#e2e8f0", False)
 
     else:
-        # 3 fanned golden-bordered tarot/oracle cards (NO deity face!)
-        card_specs = [
-            (180, 620, "1", "ข่าวดีขยับตัว", "#1e293b", idx == 1),
-            (410, 560, "2", "โอกาสใหม่เข้ามา", "#311b47", idx == 2),
-            (640, 620, "3", "ใจสงบลงตัว", "#133330", idx == 3),
+        # REAL authentic Tarot card artwork pulled from the user's OWN likhitfa.online deck!
+        tarot_dir = _assets_dir() / "brand" / "tarot"
+        deck_sets = [
+            [("sun.png", "The Sun", "ข่าวดีขยับตัว"), ("wheel.png", "Wheel of Fortune", "โอกาสใหม่เข้ามา"), ("star.png", "The Star", "ใจสงบลงตัว")],
+            [("magician.png", "The Magician", "ลงมือแล้วปัง"), ("empress.png", "The Empress", "อุดมสมบูรณ์"), ("world.png", "The World", "สำเร็จครบจบ")],
+            [("lovers.png", "The Lovers", "เมตตา-รักดี"), ("sun.png", "The Sun", "แสงสว่างเปิดทาง"), ("moon.png", "The Moon", "ฟังสัญชาตญาณ")],
         ]
-        for cx0, cy0, num, lbl, bg_c, is_focus in card_specs:
-            cw, ch = 260, 460
-            border = "#ffe066" if is_focus else accent
-            bw = 7 if is_focus else 4
+        chosen_set = deck_sets[datetime.now(ZoneInfo("Asia/Bangkok")).toordinal() % len(deck_sets)]
+        card_w, card_h = 286, 510
+        xs = (64, 397, 730)
+        ys = (540, 492, 540)
+        for c_i, ((fn, eng_name, th_lbl), cx0, cy0) in enumerate(zip(chosen_set, xs, ys)):
+            is_focus = (idx == c_i + 1) or (idx == 0 and c_i == 1)
             lift = -26 if is_focus else 0
-            d.rounded_rectangle((cx0 + 10, cy0 + lift + 12, cx0 + cw + 10, cy0 + ch + lift + 12), radius=28, fill="#05070e")
-            d.rounded_rectangle((cx0, cy0 + lift, cx0 + cw, cy0 + ch + lift), radius=28, fill=bg_c, outline=border, width=bw)
-            d.rounded_rectangle((cx0 + 18, cy0 + lift + 18, cx0 + cw - 18, cy0 + ch + lift - 18), radius=18, outline=border, width=2)
-            # Decorative diamond sun emblem inside card
-            mx, my = cx0 + cw // 2, cy0 + lift + 160
-            d.ellipse((mx - 64, my - 64, mx + 64, my + 64), outline=border, width=3)
-            d.polygon([(mx, my - 48), (mx + 48, my), (mx, my + 48), (mx - 48, my)], fill=border)
-            d.text((mx - 14, my - 24), num, font=f_card_val, fill="#0b1020")
-            _editorial_lines(base, f"ไพ่ใบที่ {num}", font, cx0 + 20, cy0 + lift + 265, cw - 40, 44, 28, border, True)
-            _editorial_lines(base, lbl, font, cx0 + 16, cy0 + lift + 318, cw - 32, 84, 28, "#ffffff", True)
+            border = "#ffe066" if is_focus else accent
+            bw = 8 if is_focus else 4
+            # Drop shadow + luminous frame
+            d.rounded_rectangle((cx0 + 8, cy0 + lift + 12, cx0 + card_w + 8, cy0 + card_h + lift + 12), radius=24, fill=(4, 6, 14, 210))
+            d.rounded_rectangle((cx0 - 6, cy0 + lift - 6, cx0 + card_w + 6, cy0 + card_h + lift + 6), radius=26, fill=border)
+            fp = tarot_dir / fn
+            if fp.is_file():
+                with Image.open(fp) as tc:
+                    card_img = ImageOps.fit(tc.convert("RGB"), (card_w, card_h), Image.Resampling.LANCZOS)
+                mask = Image.new("L", (card_w, card_h), 0)
+                ImageDraw.Draw(mask).rounded_rectangle((0, 0, card_w, card_h), radius=20, fill=255)
+                base_rgba.paste(card_img, (cx0, cy0 + lift), mask)
+            # Clean bottom label pill right underneath each real card (roomy height so eng_name never clips!)
+            ly = cy0 + lift + card_h + 18
+            d.rounded_rectangle((cx0 + 6, ly, cx0 + card_w - 6, ly + 116), radius=20, fill=(15, 23, 42, 240), outline=border, width=3)
+            f_t_top = ImageFont.truetype(str(font), 21)
+            top_lbl = f"ใบที่ {c_i + 1} · {eng_name}"
+            tw_t = f_t_top.getlength(top_lbl)
+            if tw_t > card_w - 28:
+                f_t_top = ImageFont.truetype(str(font), 18)
+                tw_t = f_t_top.getlength(top_lbl)
+            d.text((cx0 + (card_w - tw_t) / 2, ly + 14), top_lbl, font=f_t_top, fill=border)
+            _editorial_lines(base_rgba, th_lbl, font, cx0 + 12, ly + 54, card_w - 24, 48, 26, "#ffffff", True)
 
-    return base
+    return base_rgba.convert("RGB")
 
 
 def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = None, slot_time: str | None = None):

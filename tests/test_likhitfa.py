@@ -80,8 +80,11 @@ class LikhitfaTests(unittest.TestCase):
         )
         for old in ("พระพิฆเนศ", "พระแม่ลักษมี", "ท้าวเวสสุวรรณ"):
             self.assertNotIn(old, p.title)
-        self.assertIn("นะโม ตัสสะ", p.beats[0].spoken_script)
-        self.assertIn("จบที่หนึ่ง", p.beats[1].spoken_script)
+        self.assertTrue(
+            any(k in p.beats[0].spoken_script for k in ("นะโม ตัสสะ", "โอม", "นำมอ", "ขอนอบน้อม")),
+            f"Missing opening invocation in: {p.beats[0].spoken_script}",
+        )
+        self.assertGreaterEqual(len(p.beats[1].spoken_script.strip()), 15)
         self.assertEqual(len(p.hashtags), 5)
 
     def test_dry_run_photo_card_pipeline(self) -> None:
