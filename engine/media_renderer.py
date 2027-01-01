@@ -1146,7 +1146,160 @@ def _draw_celestial_backdrop(w: int, h: int, variant: int, edge: str = '#101827'
     return base, sky, cx
 
 
-def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = None):
+def _resolve_likhitfa_visual_kind(post, slot_time: str | None = None) -> str:
+    """Strict slot-to-visual separation — NEVER show random deity portraits on non-deity topics!
+
+    - 'swatch': 06:00 morning สีเสื้อมงคล (wardrobe color swatches!)
+    - 'zodiac': 11:30 lunch จัดอันดับราศี / ดวง 12 ราศี (golden rank cards!)
+    - 'tarot':  18:30 evening เปิดไพ่ / ตัวเลขนำโชค / ทำนายฝัน (3 fanned tarot cards!)
+    - 'deity':  21:00 night บทสวด & ขอพรองค์เทพ (full-bleed 9:16 photorealistic deity portrait!)
+    """
+    st = (slot_time or "").strip()
+    blob = f"{getattr(post, 'title', '')} {getattr(post, 'category', '')}".lower()
+    if any(k in blob for k in ("สีเสื้อ", "สีมงคล", "สีกาลกิณี", "แต่งตัว")):
+        return "swatch"
+    if any(k in blob for k in ("เปิดไพ่", "ไพ่", "เลขเด็ด", "เลขมงคล", "ทำนายฝัน", "เลือกทาง")):
+        return "tarot"
+    if any(k in blob for k in ("ราศี", "จัดอันดับ")):
+        return "zodiac"
+    if any(k in blob for k in ("บทสวด", "คาถา", "ขอพร", "อวยพร", "บูชา", "พระ", "ท้าว", "พญา", "เจ้าแม่", "หลวง", "เทพ")):
+        return "deity"
+    if st == "06:00":
+        return "swatch"
+    if st == "11:30":
+        return "zodiac"
+    if st == "18:30":
+        return "tarot"
+    return "deity"
+
+
+def _draw_non_deity_scene(post, idx: int, visual_kind: str, font: Path, accent: str, sky_col: str, edge: str, glow_rgb: tuple[int, int, int], ink: str, variant: int) -> Image.Image:
+    """Renders dedicated luxury non-deity visuals for lucky colors, zodiac rankings, and tarot cards."""
+    from engine.content_writer import WEEKLY_LUCKY_COLORS
+
+    beat = post.beats[idx]
+    title = beat.headline or post.title
+    bullet = (beat.bullet or '').strip()
+    if bullet == title.strip():
+        bullet = ''
+
+    base, _, _ = _draw_celestial_backdrop(1080, 1920, variant, edge, halo_cx=540, halo_cy=760, sky_override=sky_col, glow_rgb=glow_rgb)
+    d = ImageDraw.Draw(base)
+    _draw_kanok_corners(d, 1080, 1920, accent)
+
+    _editorial_lines(base, 'likhitfa.online', font, 84, 72, 460, 56, 38, accent, False, stroke_width=4, stroke_fill='#05070d', shadow=True)
+    # Slot label badge top-right
+    slot_labels = {"swatch": "สีเสื้อมงคลเช้า", "zodiac": "เช็กดวง 12 ราศี", "tarot": "เปิดไพ่เลือกทาง"}
+    f_pill = ImageFont.truetype(str(font), 26)
+    sl_txt = slot_labels.get(visual_kind, "ลิขิตฟ้า")
+    sl_w = int(f_pill.getlength(sl_txt)) + 38
+    d.rounded_rectangle((1000 - sl_w, 72, 1000, 122), radius=25, fill="#10182b", outline=accent, width=3)
+    d.text((1000 - sl_w + 19, 79), sl_txt, font=f_pill, fill=accent)
+
+    _editorial_lines(base, title, font, 72, 166, 936, 170, 62, accent, True, stroke_width=5, stroke_fill='#05070d', shadow=True)
+    _draw_gold_divider(d, 540, 354, 240, accent)
+    if bullet:
+        _editorial_lines(base, bullet, font, 86, 376, 908, 92, 36, ink, True, stroke_width=3, stroke_fill='#05070d', shadow=True)
+
+    f_card_lbl = ImageFont.truetype(str(font), 30)
+    f_card_val = ImageFont.truetype(str(font), 34)
+
+    if visual_kind == "swatch":
+        dt = datetime.now(ZoneInfo("Asia/Bangkok"))
+        info = WEEKLY_LUCKY_COLORS.get(dt.weekday(), WEEKLY_LUCKY_COLORS[0])
+        rows = [
+            ("การงาน / บารมี", info["work"][0], info["work"][1]),
+            ("การเงิน / โชคลาภ", info["money"][0], info["money"][1]),
+            ("เมตตา / ความรัก", info["love"][0], info["love"][1]),
+            ("ควรเลี่ยงวันนี้", info["avoid"][0], info["avoid"][1]),
+        ]
+        # 2x2 luxury wardrobe color-swatch grid (NO deity face!)
+        positions = [(88, 520), (558, 520), (88, 900), (558, 900)]
+        for r_i, ((role, cname, hex_col), (x0, y0)) in enumerate(zip(rows, positions)):
+            is_avoid = r_i == 3
+            border_col = "#ef4444" if is_avoid else accent
+            d.rounded_rectangle((x0, y0, x0 + 434, y0 + 340), radius=34, fill="#0f172a", outline=border_col, width=4)
+            # Large glowing single- or dual-color swatch circle (accurate to Thai text like 'สีชมพู / สีเขียว'!)
+            cx_s, cy_s = x0 + 217, y0 + 132
+            d.ellipse((cx_s - 92, cy_s - 92, cx_s + 92, cy_s + 92), fill="#1e293b", outline=border_col, width=3)
+            dual_palette = {
+                "เขียว": "#16A34A", "ม่วง": "#7C3AED", "ดำ": "#1E293B", "ฟ้า": "#38BDF8",
+                "น้ำเงิน": "#1D4ED8", "แดง": "#DC2626", "ส้ม": "#EA580C", "ทอง": "#F59E0B",
+                "ชมพู": "#EC4899", "เหลือง": "#FACC15", "ขาว": "#F8FAFC", "ครีม": "#FEF3C7",
+                "น้ำตาล": "#92400E", "เทา": "#475569",
+            }
+            found_cols = [hx for kw, hx in dual_palette.items() if kw in cname]
+            c_left = found_cols[0] if found_cols else hex_col
+            c_right = found_cols[1] if len(found_cols) >= 2 else c_left
+            if c_right != c_left and not is_avoid:
+                d.pieslice((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), start=90, end=270, fill=c_left, outline="#ffffff", width=4)
+                d.pieslice((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), start=270, end=90, fill=c_right, outline="#ffffff", width=4)
+                d.line((cx_s, cy_s - 76, cx_s, cy_s + 76), fill="#ffffff", width=4)
+            else:
+                d.ellipse((cx_s - 76, cy_s - 76, cx_s + 76, cy_s + 76), fill=c_left, outline="#ffffff", width=4)
+            if is_avoid:
+                # Bold diagonal slash icon for avoid color
+                d.line((cx_s - 48, cy_s - 48, cx_s + 48, cy_s + 48), fill="#ffffff", width=9)
+            _editorial_lines(base, role, font, x0 + 20, y0 + 236, 394, 42, 26, "#fca5a5" if is_avoid else "#fde68a", True)
+            _editorial_lines(base, cname, font, x0 + 20, y0 + 278, 394, 48, 30, "#ffffff", True)
+
+    elif visual_kind == "zodiac":
+        # 3 golden ranking cards for top zodiacs (NO deity face!)
+        bullets = list(getattr(post, "bullets", []) or [])
+        rank_rows = [
+            ("อันดับ 1", bullets[0] if len(bullets) > 0 else "จังหวะการเงิน-งานเปิดทางแรงที่สุด", "#facc15", 520),
+            ("อันดับ 2", bullets[1] if len(bullets) > 1 else "ผู้ใหญ่เมตตา เจรจาราบรื่นรับทรัพย์", "#e2e8f0", 785),
+            ("อันดับ 3", bullets[2] if len(bullets) > 2 else "ค่อยๆ เก็บเกี่ยวข่าวดีและพลังบวก", "#f59e0b", 1050),
+        ]
+        for r_i, (rk, rtxt, medal_col, y0) in enumerate(rank_rows):
+            highlight = (r_i == idx % 3) or (idx == 0 and r_i == 0)
+            fill_c = "#172544" if highlight else "#0f172a"
+            bd_w = 6 if highlight else 3
+            d.rounded_rectangle((84, y0, 996, y0 + 225), radius=34, fill=fill_c, outline=medal_col, width=bd_w)
+            # Golden rank circle medal
+            d.ellipse((124, y0 + 48, 250, y0 + 174), fill=medal_col, outline="#0b1020", width=5)
+            d.text((168, y0 + 72), str(r_i + 1), font=ImageFont.truetype(str(font), 66), fill="#0b1020")
+            d.text((284, y0 + 36), rk, font=f_card_lbl, fill=medal_col)
+            _editorial_lines(base, rtxt, font, 284, y0 + 82, 672, 118, 34, "#ffffff", False)
+            if highlight:
+                # Draw 3 crisp vector 5-point gold stars (zero Unicode tofu boxes!)
+                import math as _m
+                for si in range(3):
+                    scx, scy = 858 + si * 40, y0 + 48
+                    pts = []
+                    for k in range(10):
+                        ang = -_m.pi / 2 + k * _m.pi / 5
+                        rad = 14 if k % 2 == 0 else 6
+                        pts.append((scx + rad * _m.cos(ang), scy + rad * _m.sin(ang)))
+                    d.polygon(pts, fill=medal_col)
+
+    else:
+        # 3 fanned golden-bordered tarot/oracle cards (NO deity face!)
+        card_specs = [
+            (180, 620, "1", "ข่าวดีขยับตัว", "#1e293b", idx == 1),
+            (410, 560, "2", "โอกาสใหม่เข้ามา", "#311b47", idx == 2),
+            (640, 620, "3", "ใจสงบลงตัว", "#133330", idx == 3),
+        ]
+        for cx0, cy0, num, lbl, bg_c, is_focus in card_specs:
+            cw, ch = 260, 460
+            border = "#ffe066" if is_focus else accent
+            bw = 7 if is_focus else 4
+            lift = -26 if is_focus else 0
+            d.rounded_rectangle((cx0 + 10, cy0 + lift + 12, cx0 + cw + 10, cy0 + ch + lift + 12), radius=28, fill="#05070e")
+            d.rounded_rectangle((cx0, cy0 + lift, cx0 + cw, cy0 + ch + lift), radius=28, fill=bg_c, outline=border, width=bw)
+            d.rounded_rectangle((cx0 + 18, cy0 + lift + 18, cx0 + cw - 18, cy0 + ch + lift - 18), radius=18, outline=border, width=2)
+            # Decorative diamond sun emblem inside card
+            mx, my = cx0 + cw // 2, cy0 + lift + 160
+            d.ellipse((mx - 64, my - 64, mx + 64, my + 64), outline=border, width=3)
+            d.polygon([(mx, my - 48), (mx + 48, my), (mx, my + 48), (mx - 48, my)], fill=border)
+            d.text((mx - 14, my - 24), num, font=f_card_val, fill="#0b1020")
+            _editorial_lines(base, f"ไพ่ใบที่ {num}", font, cx0 + 20, cy0 + lift + 265, cw - 40, 44, 28, border, True)
+            _editorial_lines(base, lbl, font, cx0 + 16, cy0 + lift + 318, cw - 32, 84, 28, "#ffffff", True)
+
+    return base
+
+
+def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = None, slot_time: str | None = None):
     from PIL import Image, ImageDraw, ImageFilter, ImageOps
     import hashlib, math
     beat = post.beats[idx]
@@ -1162,11 +1315,14 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
         bullet = ''
     def label(*args):
         _editorial_lines(base, args[0], font, *args[1:])
-    portrait = _portrait_for_beat(post, idx, work_dir=work_dir)
-    is_deity_portrait = bool(portrait and (portrait.parent.name in ('deities', 'wallpapers')))
-    is_emblem = bool(portrait and not is_deity_portrait)
+    visual_kind = _resolve_likhitfa_visual_kind(post, slot_time)
+    portrait = _portrait_for_beat(post, idx, work_dir=work_dir) if visual_kind == "deity" else None
+    is_deity_portrait = bool(visual_kind == "deity" and portrait and (portrait.parent.name in ('deities', 'wallpapers')))
+    is_emblem = bool(visual_kind == "deity" and portrait and not is_deity_portrait)
     cx = [500, 690, 325][variant]
-    if is_deity_portrait and portrait:
+    if visual_kind != "deity":
+        base = _draw_non_deity_scene(post, idx, visual_kind, font, accent, sky_col, edge, glow_rgb, ink, variant)
+    elif is_deity_portrait and portrait:
         # TRUE FULL-BLEED 9:16 CINEMATIC PORTRAIT (edge-to-edge, NO box, NO white frame!)
         with Image.open(portrait) as src:
             art_rgb = src.convert('RGB')
@@ -1252,7 +1408,7 @@ def _motion_scene(post, idx, fonts_dir, env, fps, w, h, work_dir: Path | None = 
             last = part
         out = layer.copy()
         pen = ImageDraw.Draw(out)
-        if not is_deity_portrait and not is_emblem:
+        if visual_kind == "deity" and not is_deity_portrait and not is_emblem:
             dx = int(9 * math.sin(t * 5) + 4 * math.sin(t * 13))
             pen.polygon([(cx - 27, 938), (cx + dx, 825 + dx), (cx + 27, 938)], fill='#ffba39')
             pen.ellipse((cx - 27, 910, cx + 27, 976), fill='#ffbd43')
@@ -1333,7 +1489,7 @@ def render_likhitfa_reel(*, post: LikhitfaPost, fonts_dir: Path, work_dir: Path,
     assert proc.stdin is not None
     try:
         for idx, spec in enumerate(beat_specs):
-            for pixels in _motion_scene(post, idx, fonts_dir, spec['env'], fps, w, h, work_dir=work_dir):
+            for pixels in _motion_scene(post, idx, fonts_dir, spec['env'], fps, w, h, work_dir=work_dir, slot_time=slot_time):
                 proc.stdin.write(pixels)
         proc.stdin.close()
     finally:

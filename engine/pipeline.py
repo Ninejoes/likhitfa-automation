@@ -7,7 +7,7 @@ import tempfile
 from pathlib import Path
 
 from engine.comment_responder import process_pending_comments
-from engine.content_writer import select_next_likhitfa_post
+from engine.content_writer import ensure_five_seo_hashtags, select_next_likhitfa_post
 from engine.fb_publisher import publish_fb_photo_post, publish_fb_reel
 from engine.history_store import load_posted_titles, record_posted_item
 from engine.yt_publisher import publish_youtube_short_safe
@@ -126,6 +126,11 @@ def run_publish_pipeline(*, mode: str = "photo-post", topic_prompt: str | None =
 
     if mode == "reel":
         post = _prepare_discussion(post, posted_titles, publish)
+    from dataclasses import replace as _replace
+    post = _replace(
+        post,
+        caption=ensure_five_seo_hashtags(post.caption, slot_time=slot_time, title=post.title, category=post.category),
+    )
     with tempfile.TemporaryDirectory(prefix="likhitfa-") as tmp_str:
         work_dir = Path(tmp_str)
         duration = "0.0s"

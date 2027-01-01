@@ -24,7 +24,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "การงาน",
         "11:30": "3 ราศีงานเด่น",
         "15:00": "เลขมงคลเสริมงาน",
-        "18:30": "ดวงคนเกิด 7 วัน",
+        "18:30": "เปิดไพ่เลือกทางเรื่องงาน & เลขมงคล",
         "21:00": "บทสวดบูชาพระพิฆเนศ & คำอวยพรการงานสำเร็จ",
     },
     1: {
@@ -32,7 +32,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "การเงิน",
         "11:30": "3 ราศีการเงินเด่น",
         "15:00": "เลขมงคลเรียกทรัพย์",
-        "18:30": "นิสัยการเงินตามราศี",
+        "18:30": "เปิดไพ่เลือกทางเรื่องเงิน & เลขมงคล",
         "21:00": "บทสวดบูชาพระแม่ลักษมี & คำอวยพรเปิดทรัพย์",
     },
     2: {
@@ -40,7 +40,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "โชคลาภ",
         "11:30": "3 ราศีโชคเด่น",
         "15:00": "ทำนายฝันและตัวเลข",
-        "18:30": "เลือกเลขที่ชอบ",
+        "18:30": "เปิดไพ่เลือกทางรับโชค & ตัวเลขมงคล",
         "21:00": "บทสวดบูชาพญานาคราช & คำอวยพรรับโชค",
     },
     3: {
@@ -48,7 +48,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "เสริมดวง",
         "11:30": "ราศีที่ผู้ใหญ่สนับสนุน",
         "15:00": "เคล็ดลับเสริมดวง",
-        "18:30": "บทสวดและคำอธิษฐาน",
+        "18:30": "เปิดไพ่เลือกทางเสริมดวง & คำอธิษฐาน",
         "21:00": "บทสวดบูชาท้าวเวสสุวรรณ & คำอวยพรคุ้มครองภัย",
     },
     4: {
@@ -56,7 +56,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "ความรัก",
         "11:30": "3 ราศีเสน่ห์แรง",
         "15:00": "เลขมงคลความรัก",
-        "18:30": "ดวงเนื้อคู่",
+        "18:30": "เปิดไพ่เลือกทางความรัก & เลขมงคล",
         "21:00": "บทสวดบูชาพระแม่ลักษมี & คำอวยพรเมตตามหานิยม",
     },
     5: {
@@ -64,7 +64,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "ดวงชะตา",
         "11:30": "ราศีที่มีโอกาสใหม่",
         "15:00": "ดวงจีนปาจื้อ",
-        "18:30": "ทายนิสัยตามวันเกิด",
+        "18:30": "เปิดไพ่เลือกทางดวงชะตา & โอกาสใหม่",
         "21:00": "บทสวดบูชาท้าวเวสสุวรรณ & คำอวยพรปราศจากอุปสรรค",
     },
     6: {
@@ -72,7 +72,7 @@ WEEKLY_THEMES: dict[int, dict[str, str]] = {
         "theme": "ดวงสัปดาห์ใหม่",
         "11:30": "3 ราศีเด่นสัปดาห์หน้า",
         "15:00": "ฤกษ์มงคลสัปดาห์หน้า",
-        "18:30": "สรุปดวงประจำสัปดาห์",
+        "18:30": "เปิดไพ่รับสัปดาห์ใหม่ & เลขมงคล",
         "21:00": "บทสวดบูชาพระพิฆเนศ & คำอวยพรรับสัปดาห์ใหม่",
     },
 }
@@ -271,6 +271,191 @@ def _pick_random_deity(posted_titles: list[str] | set[str] | None = None) -> tup
     return random.choice(fresh or DEITY_PROFILES)
 
 
+WEEKLY_LUCKY_COLORS: dict[int, dict[str, Any]] = {
+    0: {  # วันจันทร์
+        "day": "วันจันทร์",
+        "work": ("สีเขียวเหนี่ยวทรัพย์", "#16A34A"),
+        "money": ("สีม่วง / สีดำ", "#4C1D95"),
+        "love": ("สีฟ้า / สีน้ำเงิน", "#2563EB"),
+        "avoid": ("สีแดง", "#DC2626"),
+        "nums": "24 – 46 – 246",
+    },
+    1: {  # วันอังคาร
+        "day": "วันอังคาร",
+        "work": ("สีม่วง / สีเทาเข้ม", "#6D28D9"),
+        "money": ("สีส้ม / สีทอง", "#EA580C"),
+        "love": ("สีชมพู / สีแดง", "#DB2777"),
+        "avoid": ("สีเหลือง / สีขาว", "#EAB308"),
+        "nums": "36 – 68 – 368",
+    },
+    2: {  # วันพุธ
+        "day": "วันพุธ",
+        "work": ("สีส้ม / สีน้ำตาล", "#C2410C"),
+        "money": ("สีฟ้า / สีเทา", "#0284C7"),
+        "love": ("สีขาว / สีครีม", "#CBD5E1"),
+        "avoid": ("สีชมพู", "#EC4899"),
+        "nums": "45 – 58 – 458",
+    },
+    3: {  # วันพฤหัสบดี
+        "day": "วันพฤหัสบดี",
+        "work": ("สีฟ้า / สีน้ำเงิน", "#1D4ED8"),
+        "money": ("สีแดง / สีทอง", "#B91C1C"),
+        "love": ("สีเขียว", "#15803D"),
+        "avoid": ("สีม่วง / สีดำ", "#581C87"),
+        "nums": "19 – 59 – 159",
+    },
+    4: {  # วันศุกร์
+        "day": "วันศุกร์",
+        "work": ("สีเหลือง / สีขาว", "#CA8A04"),
+        "money": ("สีชมพู / สีเขียว", "#16A34A"),
+        "love": ("สีฟ้า / สีชมพูอ่อน", "#EC4899"),
+        "avoid": ("สีเทาเข้ม / สีดำ", "#334155"),
+        "nums": "26 – 69 – 269",
+    },
+    5: {  # วันเสาร์
+        "day": "วันเสาร์",
+        "work": ("สีดำ / สีม่วง", "#3B0764"),
+        "money": ("สีแดง / สีฟ้า", "#DC2626"),
+        "love": ("สีชมพู", "#DB2777"),
+        "avoid": ("สีเขียว", "#15803D"),
+        "nums": "78 – 89 – 789",
+    },
+    6: {  # วันอาทิตย์
+        "day": "วันอาทิตย์",
+        "work": ("สีชมพู / สีแดง", "#E11D48"),
+        "money": ("สีดำ / สีม่วง", "#312E81"),
+        "love": ("สีเขียว", "#16A34A"),
+        "avoid": ("สีฟ้า / สีน้ำเงิน", "#2563EB"),
+        "nums": "15 – 59 – 159",
+    },
+}
+
+
+def _infer_likhitfa_seo_hashtags(slot_time: str | None, title: str, category: str) -> list[str]:
+    """Builds 5 high-search Thai mutelu SEO hashtags strictly matched to the slot & content."""
+    st = (slot_time or "").strip()
+    now_day = WEEKLY_LUCKY_COLORS.get(datetime.now(ZoneInfo("Asia/Bangkok")).weekday(), WEEKLY_LUCKY_COLORS[0])["day"]
+    blob = f"{title} {category}".lower()
+    tags = ["#ลิขิตฟ้า"]
+    if st == "06:00" or "สีเสื้อ" in blob or "สีมงคล" in blob:
+        cands = [f"#สีเสื้อมงคล{now_day}", "#สีเสื้อมงคล", "#แต่งตัวเสริมดวง", "#ดูดวงวันนี้", "#สายมู"]
+    elif st == "11:30" or "ราศี" in blob:
+        cands = ["#ดูดวง12ราศี", "#จัดอันดับราศี", "#ดวงวันนี้", "#ดวงการเงิน", "#สายมู"]
+    elif st == "18:30" or "ไพ่" in blob or "เลข" in blob or "ฝัน" in blob:
+        cands = ["#เปิดไพ่เลือกทาง", "#เลขมงคล", "#ทำนายฝัน", "#ดูดวงความรัก", "#สายมู"]
+    else:
+        # 21:00 prayer / deity slot
+        deity_tag = "#ขอพรองค์เทพ"
+        for kw, dt in (
+            ("พิฆเนศ", "#พระพิฆเนศ"),
+            ("ลักษมี", "#พระแม่ลักษมี"),
+            ("เวสสุวรรณ", "#ท้าวเวสสุวรรณ"),
+            ("นาค", "#พญานาคราช"),
+            ("พรหม", "#พระพรหม"),
+            ("กวนอิม", "#เจ้าแม่กวนอิม"),
+            ("ราหู", "#พระราหู"),
+            ("ชินราช", "#พระพุทธชินราช"),
+            ("หลวงปู่ทวด", "#หลวงปู่ทวด"),
+            ("โสธร", "#หลวงพ่อโสธร"),
+            ("ไภษัช", "#พระไภษัชยคุรุ"),
+            ("ดอยคำ", "#หลวงพ่อทันใจ"),
+            ("เจ้าพ่อเสือ", "#เจ้าพ่อเสือ"),
+        ):
+            if kw in blob:
+                deity_tag = dt
+                break
+        cands = [deity_tag, "#บทสวดมนต์", "#สวดมนต์ก่อนนอน", "#ขอพร", "#สายมู"]
+    for t in cands:
+        if t not in tags:
+            tags.append(t)
+        if len(tags) == 5:
+            break
+    for fb in ("#ดูดวงวันนี้", "#เสริมดวง", "#สายมู", "#ความเชื่อ", "#ลิขิตฟ้าออนไลน์"):
+        if fb not in tags and len(tags) < 5:
+            tags.append(fb)
+    return tags[:5]
+
+
+def ensure_five_seo_hashtags(caption: str, slot_time: str | None = None, title: str = "", category: str = "") -> str:
+    """Guarantees caption ends with EXACTLY 5 unique, topic-matched Thai SEO hashtags."""
+    raw = str(caption or "").strip()
+    existing = [t for t in re.findall(r"#[^\s#]+", raw) if len(t) >= 2]
+    body = re.sub(r"(?:\s*#[^\s#]+)+\s*$", "", raw).strip()
+    body = re.sub(r"#[^\s#]+", "", body)
+    body = re.sub(r"\n{3,}", "\n\n", body).strip()
+    picked: list[str] = []
+    for cand in (["#ลิขิตฟ้า"] + existing + _infer_likhitfa_seo_hashtags(slot_time, title, category)):
+        norm = cand.strip().rstrip(".,;:!?)")
+        if norm.startswith("#") and len(norm) >= 2 and norm not in picked:
+            picked.append(norm)
+        if len(picked) == 5:
+            break
+    tag_line = " ".join(picked[:5])
+    return f"{body}\n\n{tag_line}" if body else tag_line
+
+
+def _build_daily_lucky_color_post(now_bkk: datetime | None = None) -> LikhitfaPost:
+    """Dedicated 06:00 morning slot: exact weekday lucky outfit colors (NO deity image!)."""
+    dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
+    info = WEEKLY_LUCKY_COLORS.get(dt.weekday(), WEEKLY_LUCKY_COLORS[0])
+    day = info["day"]
+    w_name, _ = info["work"]
+    m_name, _ = info["money"]
+    l_name, _ = info["love"]
+    a_name, _ = info["avoid"]
+    nums = info["nums"]
+    date_str = dt.strftime("%d/%m/%Y")
+    title = f"สีเสื้อมงคล{day} ({date_str}) ใส่สีไหนงานปัง เงินเข้า และสีที่ควรเลี่ยง!"
+    summary = f"เช็กสีเสื้อมงคล{day}ก่อนออกจากบ้าน • เสริมงาน {w_name} • เสริมทรัพย์ {m_name} • เสริมเมตตา {l_name} • เลี่ยง {a_name}"
+    bullets = [
+        f"การงาน & ผู้ใหญ่หนุน: {w_name}",
+        f"การเงิน & โชคลาภ: {m_name} • เมตตา: {l_name}",
+        f"สีกาลกิณีที่ควรเลี่ยง: {a_name} • เลขนำโชค: {nums}",
+    ]
+    tags = _infer_likhitfa_seo_hashtags("06:00", title, "สีเสื้อมงคลประจำวัน")
+    caption = (
+        f"👗【{title}】\n\n{summary}\n\n"
+        f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
+        f"วันนี้คุณหยิบสีอะไรออกจากบ้านคะ? (ความเชื่อส่วนบุคคล โปรดใช้วิจารณญาณ)\n\n"
+        + " ".join(tags)
+    )
+    beats = [
+        LikhitfaBeat("hook", f"สีเสื้อมงคล{day}", f"สีเสื้อมงคล{day} ใส่สีไหนดี?", f"เช็กก่อนออกจากบ้าน ({date_str})", f"เช้า{day}นี้ หยิบเสื้อสีไหนออกจากบ้านดี? มาเช็กสีเสื้อมงคล{day}กันเลยค่ะ"),
+        LikhitfaBeat("focus", "เสริมงาน & เงิน", f"งาน: {w_name} • เงิน: {m_name}", f"เสริมความมั่นใจทั้งการประชุมและการเจรจา", f"เน้นการงานให้เลือก{w_name} ส่วนเน้นการเงินและโชคลาภแนะนำ{m_name}ค่ะ"),
+        LikhitfaBeat("boost", "เมตตา & สีที่เลี่ยง", f"เมตตา: {l_name}", f"สีที่ควรเลี่ยงวันนี้: {a_name}", f"ถ้าอยากเสริมเสน่ห์เมตตาเลือก{l_name} และควรเลี่ยง{a_name}ในวันสำคัญนะคะ"),
+        LikhitfaBeat("cta", "เลขนำโชควันนี้", f"เลขนำโชค{day}: {nums}", "วันนี้คุณใส่สีอะไร คอมเมนต์บอกกันนะคะ", f"ปิดท้ายด้วยเลขมงคล{day} {nums} เป็นความเชื่อส่วนบุคคลนะคะ วันนี้คุณใส่สีอะไรกันบ้าง?"),
+    ]
+    return LikhitfaPost(title=title, category="สีเสื้อมงคลประจำวัน", summary=summary, bullets=bullets, caption=caption, hashtags=tags, beats=beats)
+
+
+def _build_daily_tarot_post(now_bkk: datetime | None = None) -> LikhitfaPost:
+    """Dedicated 18:30 evening slot: 3-card interactive tarot / pick-a-card oracle (NO deity image!)."""
+    dt = now_bkk or datetime.now(ZoneInfo("Asia/Bangkok"))
+    day = WEEKLY_LUCKY_COLORS.get(dt.weekday(), WEEKLY_LUCKY_COLORS[0])["day"]
+    date_str = dt.strftime("%d/%m/%Y")
+    title = f"เปิดไพ่ 3 ใบเลือกทาง{day} ({date_str}) ดวงการงาน-การเงิน-ความรักส่งสัญญาณอะไร?"
+    summary = f"ตั้งจิตสงบ 3 วินาที แล้วเลือกไพ่ที่ดึงดูดสายตาที่สุด 1 ใบ (ใบที่ 1 / ใบที่ 2 / ใบที่ 3) รับข้อความดีๆ คืน{day}"
+    bullets = [
+        "ไพ่ใบที่ 1 (The Sun): พลังบวกเปิดทาง เรื่องที่รอมีข่าวดีขยับตัว",
+        "ไพ่ใบที่ 2 (Wheel of Fortune): จังหวะเปลี่ยนผ่าน มีโอกาสใหม่เข้ามา",
+        "ไพ่ใบที่ 3 (The Star): ใจสงบลง ค่อยๆ จัดการทีละขั้นแล้วจะผ่านได้สวย",
+    ]
+    tags = _infer_likhitfa_seo_hashtags("18:30", title, "เปิดไพ่เลือกทาง")
+    caption = (
+        f"🃏【{title}】\n\n{summary}\n\n"
+        f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
+        f"คุณสะดุดตากับไพ่ใบที่เท่าไหร่คะ? (ความเชื่อส่วนบุคคล เพื่อกำลังใจในการใช้ชีวิต)\n\n"
+        + " ".join(tags)
+    )
+    beats = [
+        LikhitfaBeat("hook", "เปิดไพ่เลือกทาง", "ตั้งจิต 3 วินาที เลือกไพ่ 1 ใบ!", "ใบที่ 1 • ใบที่ 2 • ใบที่ 3 ดึงดูดใบไหน?", f"เย็น{day}นี้มาเปิดไพ่ 3 ใบเช็กพลังใจกันค่ะ ตั้งจิตนิ่งๆ แล้วเลือกไพ่ที่สะดุดตาที่สุด 1 ใบนะคะ"),
+        LikhitfaBeat("focus", "เฉลยไพ่ใบที่ 1", "ใบที่ 1: โอกาสและข่าวดีกำลังขยับ", "ความพยายามช่วงที่ผ่านมาเริ่มเห็นผล", "สำหรับคนที่เลือกไพ่ใบที่ 1 พลังงานช่วงนี้สดใสค่ะ เรื่องงานหรือสิ่งที่รออยู่กำลังจะมีข่าวดีนะคะ"),
+        LikhitfaBeat("boost", "เฉลยไพ่ใบที่ 2–3", "ใบที่ 2: โอกาสใหม่ • ใบที่ 3: ใจสงบสำเร็จ", "เลือกก้าวที่มั่นคงและพักใจให้พร้อม", "ใบที่ 2 มีเกณฑ์เจอจังหวะเปลี่ยนผ่านดีๆ ส่วนใบที่ 3 เน้นความใจเย็น ค่อยๆ ทำแล้วจะลงตัวค่ะ"),
+        LikhitfaBeat("cta", "ทายผลไพ่ของคุณ", "คุณเลือกไพ่ใบที่ 1, 2 หรือ 3 คะ?", "เป็นความเชื่อส่วนบุคคลและกำลังใจประจำวัน", "คุณได้ไพ่ใบไหนตรงกับชีวิตช่วงนี้ไหมคะ? คอมเมนต์เลขไพ่ไว้ได้เลยนะคะ"),
+    ]
+    return LikhitfaPost(title=title, category="เปิดไพ่เลือกทาง", summary=summary, bullets=bullets, caption=caption, hashtags=tags, beats=beats)
+
+
 def _build_dynamic_deity_post(posted_titles: list[str] | set[str] | None = None) -> LikhitfaPost:
     deity, mantra, blessing, tags = _pick_random_deity(posted_titles)
     angle = random.choice(BLESSING_ANGLES)
@@ -287,7 +472,7 @@ def _build_dynamic_deity_post(posted_titles: list[str] | set[str] | None = None)
     caption = (
         f"✨【{title}】\n\n{summary}\n\n"
         f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
-        + " ".join(tags[:3])
+        + " ".join(_infer_likhitfa_seo_hashtags("21:00", title, f"บทสวด & อวยพร ({deity})"))
     )
     # REAL CHANTING BEATS: actually recite Namo + Mantra 3 times slowly & clearly!
     beats = [
@@ -382,7 +567,7 @@ def _episode_to_post(ep: dict[str, Any]) -> LikhitfaPost:
         f"✨【{ep['title']}】\n\n"
         f"{ep['summary']}\n\n"
         f"• {bullets[0]}\n• {bullets[1]}\n• {bullets[2]}\n\n"
-        + " ".join(tags[:3])
+        + " ".join(_infer_likhitfa_seo_hashtags(None, ep["title"], ep["category"]))
     )
     return LikhitfaPost(
         title=ep["title"],
@@ -414,8 +599,8 @@ def select_next_likhitfa_post(
             "โดยให้ tag เป็นชื่อหัวข้อช่วงสั้นๆ (<=18 ตัวอักษร เช่น 'ดวงเด่นประจำวัน', 'จุดที่ต้องระวัง', 'คำอวยพรลิขิตฟ้า'), "
             "headline เป็นประโยคหลักสั้นคม (เช่น 'ผู้ใหญ่เมตตา เปิดทางรับทรัพย์' หรือ 'อย่าประมาทเรื่องคำพูด'), "
             "bullet เป็นทริคสั้น 1 บรรทัด (<=45 ตัวอักษร), และ spoken_script เป็นคำพูดบรรยายนุ่มนวล 2 ประโยคเว้นวรรคชัดเจน "
-            "เปิดด้วยสถานการณ์ในชีวิตประจำวัน ระบุว่าเป็นความเชื่อส่วนบุคคล แยกความเชื่อออกจากข้อแนะนำที่ทำได้จริง ปิดด้วยสิ่งที่ลองทำได้หนึ่งอย่าง ห้ามรับรองผล ห้ามชวนเสี่ยงโชคหรือขอให้พิมพ์รับพร ไม่แต่งคาถา ใช้ 2-3 แฮชแท็กที่ตรงเรื่อง ไม่มี URL ตอบเป็น JSON เท่านั้น "
-            '{"title":"...","category":"...","summary":"...","bullets":["1","2","3"],"hashtags":["#ลิขิตฟ้า","#ดูดวงวันนี้","#ความเชื่อ"],"caption":"...","beats":[{"beat_id":"hook","tag":"...","headline":"...","bullet":"...","spoken_script":"..."}]}'
+            "เปิดด้วยสถานการณ์ในชีวิตประจำวัน ระบุว่าเป็นความเชื่อส่วนบุคคล แยกความเชื่อออกจากข้อแนะนำที่ทำได้จริง ปิดด้วยสิ่งที่ลองทำได้หนึ่งอย่าง ห้ามรับรองผล ห้ามชวนเสี่ยงโชคหรือขอให้พิมพ์รับพร ไม่แต่งคาถา ปิดท้ายแคปชันด้วยแฮชแท็ก SEO ตรงเรื่อง 5 อันเป๊ะ ไม่มี URL ตอบเป็น JSON เท่านั้น "
+            '{"title":"...","category":"...","summary":"...","bullets":["1","2","3"],"hashtags":["#ลิขิตฟ้า","#ดูดวงวันนี้","#สายมู","#ความเชื่อ","#เสริมดวง"],"caption":"...","beats":[{"beat_id":"hook","tag":"...","headline":"...","bullet":"...","spoken_script":"..."}]}'
         )
         avoid = "\n".join(list(posted_titles or [])[:6])
         prompt = (
@@ -430,17 +615,14 @@ def select_next_likhitfa_post(
             title = str(obj["title"]).strip()
             if re.sub(r"\s+", "", title.lower())[:28] not in posted or (topic_prompt and topic_prompt.strip()):
                 raw_tags = [str(t) for t in (obj.get("hashtags") or []) if str(t).startswith("#")]
-                defaults = ["#ลิขิตฟ้า", "#ดูดวงวันนี้", "#เลขเด็ด", "#สีเสื้อมงคล", "#สายมู"]
+                defaults = _infer_likhitfa_seo_hashtags(slot_time, title, str(obj.get("category", slot_cat)))
                 for dtag in defaults:
                     if len(raw_tags) >= 5:
                         break
                     if dtag not in raw_tags:
                         raw_tags.append(dtag)
-                tags = list(dict.fromkeys(raw_tags))[:3]
-                cap = re.sub(r"https?://\S+|#\S+", "", str(obj.get("caption") or "")).strip()
-                if not cap:
-                    cap = title + "\n" + str(obj.get("summary") or "")
-                cap += "\n\n" + " ".join(tags)
+                tags = list(dict.fromkeys(["#ลิขิตฟ้า"] + raw_tags + defaults))[:5]
+                cap = ensure_five_seo_hashtags(str(obj.get("caption") or f"{title}\n{obj.get('summary') or ''}"), slot_time=slot_time, title=title, category=str(obj.get("category", slot_cat)))
                 beats = [
                     LikhitfaBeat(
                         beat_id=str(b.get("beat_id", f"b{i}")),
@@ -462,8 +644,19 @@ def select_next_likhitfa_post(
                         beats=beats,
                     )
 
-    if (slot_time or "").strip() == "21:00":
+    st_clean = (slot_time or "").strip()
+    if st_clean == "06:00":
+        return _build_daily_lucky_color_post()
+    if st_clean == "18:30":
+        return _build_daily_tarot_post()
+    if st_clean == "21:00":
         return _build_dynamic_deity_post(posted_titles)
+
+    if st_clean == "11:30":
+        zodiac_eps = [ep for ep in LIKHITFA_EPISODES if "ราศี" in ep["title"] or "ราศี" in ep["category"]]
+        fresh_z = [ep for ep in zodiac_eps if re.sub(r"\s+", "", ep["title"].lower())[:28] not in posted]
+        if fresh_z or zodiac_eps:
+            return _episode_to_post(random.choice(fresh_z or zodiac_eps))
 
     fresh_eps = [ep for ep in LIKHITFA_EPISODES if re.sub(r"\s+", "", ep["title"].lower())[:28] not in posted]
     if fresh_eps:
